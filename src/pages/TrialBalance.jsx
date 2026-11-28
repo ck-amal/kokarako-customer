@@ -208,7 +208,6 @@ export default function TrialBalance() {
   const supplierRows = useMemo(() => {
     const purchMap = {}; const payMap = {}
     for (const p of allProcurement) {
-      if (chickProcIds.has(p.id)) continue  // chick procurement is tracked under CHKP, not SUP
       const sign = p.is_return ? -1 : 1
       purchMap[p.supplier_id] = (purchMap[p.supplier_id] || 0) + sign * Number(p.cost)
     }
@@ -317,15 +316,6 @@ export default function TrialBalance() {
       })
     }
 
-    // 5b. CHICK COST PAYABLE — CR side matching the chick purchase expense in FEXP
-    if (chickPurchCumul > 0.01) {
-      list.push({
-        code: 'CHKP',
-        title: 'CHICK COST PAYABLE',
-        items: [{ name: 'Chick Supplier Payable', debit: 0, credit: chickPurchCumul }],
-      })
-    }
-
     // 6. FARM EXPENSES (feed/medicine/other distributed to each farm in FY)
     if (farmExpRows.length > 0) {
       list.push({
@@ -371,7 +361,7 @@ export default function TrialBalance() {
     }
 
     return list
-  }, [chickenSalesAmt, goodsSalesAmt, ancillaryAmt, chickCostAmt, feedCostAmt, medCostAmt, otherFarmAmt, expByCategory, growingFeeAmt, vendorRows, supplierRows, chickPurchCumul, farmExpRows, stockValue, farmRows, accountRows])
+  }, [chickenSalesAmt, goodsSalesAmt, ancillaryAmt, chickCostAmt, feedCostAmt, medCostAmt, otherFarmAmt, expByCategory, growingFeeAmt, vendorRows, supplierRows, farmExpRows, stockValue, farmRows, accountRows])
 
   const grandDebit  = useMemo(() => sections.reduce((s, sec) => s + sec.items.reduce((a, i) => a + i.debit,  0), 0), [sections])
   const grandCredit = useMemo(() => sections.reduce((s, sec) => s + sec.items.reduce((a, i) => a + i.credit, 0), 0), [sections])
