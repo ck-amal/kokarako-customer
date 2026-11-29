@@ -454,6 +454,12 @@ export default function Stock() {
 
   useEffect(() => { fetchData() }, [])
 
+  useEffect(() => {
+    function onVisible() { if (document.visibilityState === 'visible') fetchData() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
+
   // ─── Compute balances from ledger ───────────────────────────────────────────
 
   const itemMap = {}
