@@ -407,13 +407,13 @@ export default function Stock() {
 
   async function fetchData() {
     setLoading(true)
-    const [{ data: ledgerData }, { data: stockData }, { data: itemsData }] = await Promise.all([
-      supabase.from('stock_ledger').select('*').eq('organization_id', organization?.id).order('date', { ascending: false }).limit(10000),
+    const [{ data: balanceData }, { data: stockData }, { data: itemsData }] = await Promise.all([
+      supabase.rpc('get_stock_balances', { p_organization_id: organization?.id }),
       supabase.from('stock').select('id, item_name, reorder_level, kg_per_unit').eq('organization_id', organization?.id),
       supabase.from('items').select('id, name, kg_per_unit').eq('organization_id', organization?.id),
     ])
 
-    setLedger(ledgerData || [])
+    setLedger(balanceData || [])
 
     const rMap = {}; const kMap = {}; const idMap = {}
     for (const s of (stockData || [])) {
@@ -460,24 +460,21 @@ export default function Stock() {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
 
-  // ─── Compute balances from ledger ───────────────────────────────────────────
+  // ─── Map aggregated RPC rows to display items ───────────────────────────────
 
-  const itemMap = {}
-  for (const row of ledger) {
+  const items = ledger.map(row => {
     const key = row.item_name.toLowerCase().trim()
-    if (!itemMap[key]) {
-      itemMap[key] = { item_name: row.item_name, item_type: row.item_type, unit: row.unit, totalIn: 0, totalOut: 0 }
+    return {
+      item_name:    row.item_name,
+      item_type:    row.item_type,
+      unit:         row.unit,
+      totalIn:      Number(row.total_in),
+      totalOut:     Number(row.total_out),
+      balance:      Number(row.balance),
+      reorderLevel: reorderMap[key] ?? 0,
+      kgPerUnit:    kgPerUnitMap[key] ?? null,
     }
-    if (row.change_type === 'in') itemMap[key].totalIn  += Number(row.quantity)
-    else                          itemMap[key].totalOut += Number(row.quantity)
-  }
-
-  const items = Object.entries(itemMap).map(([key, v]) => ({
-    ...v,
-    balance:      v.totalIn - v.totalOut,
-    reorderLevel: reorderMap[key] ?? 0,
-    kgPerUnit:    kgPerUnitMap[key] ?? null,
-  })).sort((a, b) => a.item_name.localeCompare(b.item_name))
+  }).sort((a, b) => a.item_name.localeCompare(b.item_name))
 
   // ─── Filters ────────────────────────────────────────────────────────────────
 
@@ -494,13 +491,21 @@ export default function Stock() {
   // ─── Open drawer ────────────────────────────────────────────────────────────
 
   async function openDrawer(item) {
-    const key         = item.item_name.toLowerCase().trim()
-    const itemEntries = ledger.filter(e => e.item_name.toLowerCase().trim() === key)
-    setDrawerEntries(itemEntries)
     setDrawerItem(item)
+    setDrawerEntries([])
     setDrawerLots([])
     setDrawerRefMeta({})
     setDrawerLoading(true)
+
+    const { data: rawEntries } = await supabase
+      .from('stock_ledger')
+      .select('*')
+      .eq('organization_id', organization?.id)
+      .ilike('item_name', item.item_name)
+      .order('date', { ascending: false })
+
+    const itemEntries = rawEntries || []
+    setDrawerEntries(itemEntries)
 
     const batchIds = itemEntries.filter(e => e.reference_type === 'batch').map(e => e.reference_id)
     const distIds  = itemEntries.filter(e => e.reference_type === 'distribution').map(e => e.reference_id)
