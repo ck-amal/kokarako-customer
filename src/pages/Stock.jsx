@@ -408,7 +408,7 @@ export default function Stock() {
   async function fetchData() {
     setLoading(true)
     const [{ data: ledgerData }, { data: stockData }, { data: itemsData }] = await Promise.all([
-      supabase.from('stock_ledger').select('*').eq('organization_id', organization?.id).order('date', { ascending: false }),
+      supabase.from('stock_ledger').select('*').eq('organization_id', organization?.id).order('date', { ascending: false }).limit(10000),
       supabase.from('stock').select('id, item_name, reorder_level, kg_per_unit').eq('organization_id', organization?.id),
       supabase.from('items').select('id, name, kg_per_unit').eq('organization_id', organization?.id),
     ])
