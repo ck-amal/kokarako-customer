@@ -258,8 +258,23 @@ function AdjustStockModal({ item, organization, user, onClose, onSaved }) {
       notes:           `${reason.trim() || 'Manual adjustment'} — by ${userName}`,
     })
 
-    if (err) { setError(err.message); setSaving(false) }
-    else      { onSaved() }
+    if (err) { setError(err.message); setSaving(false); return }
+
+    // Keep stock.quantity cache in sync with the adjustment
+    const { data: stockRow } = await supabase
+      .from('stock')
+      .select('id, quantity')
+      .ilike('item_name', item.item_name)
+      .eq('organization_id', organization?.id)
+      .maybeSingle()
+    if (stockRow) {
+      const newQty = adjType === 'in'
+        ? Number(stockRow.quantity) + qty
+        : Math.max(0, Number(stockRow.quantity) - qty)
+      await supabase.from('stock').update({ quantity: newQty }).eq('id', stockRow.id)
+    }
+
+    onSaved()
   }
 
   const afterBalance = adjType === 'in'
