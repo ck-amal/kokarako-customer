@@ -200,7 +200,6 @@ export default function DistributionModal({ farmId, initialBatchId, onClose, onS
   // ── Submit ────────────────────────────────────────────────────────────────
   async function handleSubmit(e) {
     e.preventDefault()
-    if (!batchId && activeBatches.length > 0) { setError('Select a batch'); return }
     setError('')
 
     // Validate all lines using a running stock map so same-item duplicates catch correctly
@@ -344,7 +343,6 @@ export default function DistributionModal({ farmId, initialBatchId, onClose, onS
   }
 
   const inputCls    = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400'
-  const hasNoBatches = !batchesLoading && activeBatches.length === 0
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
@@ -358,26 +356,23 @@ export default function DistributionModal({ farmId, initialBatchId, onClose, onS
 
           {/* Batch */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">{t('sales.batch')} {activeBatches.length > 0 ? '*' : ''}</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">{t('sales.batch')}</label>
             {batchesLoading ? (
               <p className="text-xs text-gray-400 py-2">{t('common.loading')}</p>
-            ) : hasNoBatches ? (
-              <div className="rounded-lg bg-blue-50 border border-blue-200 px-4 py-3 text-sm text-blue-800">
-                ℹ No active batch yet. This will be recorded as unassigned farm stock — you can fold it into a batch when you Start Batch for this farm.
-              </div>
-            ) : activeBatches.length === 1 ? (
-              <div className="rounded-lg bg-green-50 border border-green-200 px-4 py-2 text-sm text-green-800">
-                {t('sales.batch')} started {fmtDate(activeBatches[0].start_date, i18n.language)} — {Number(activeBatches[0].chick_count).toLocaleString('en-IN')} chicks
-              </div>
             ) : (
-              <select value={batchId} onChange={e => setBatchId(e.target.value)} className={inputCls}>
-                <option value="">— Select a batch —</option>
+              <select value={batchId} onChange={e => setBatchId(e.target.value)} className={inputCls + ' bg-white'}>
+                <option value="">— No batch yet (hold at farm) —</option>
                 {activeBatches.map(b => (
                   <option key={b.id} value={b.id}>
                     {t('sales.batch')} started {fmtDate(b.start_date, i18n.language)} — {Number(b.chick_count).toLocaleString('en-IN')} chicks
                   </option>
                 ))}
               </select>
+            )}
+            {!batchesLoading && !batchId && (
+              <p className="text-xs text-blue-600 mt-1.5">
+                ℹ Recorded as unassigned farm stock — fold it into a batch later from Start Batch.
+              </p>
             )}
           </div>
 
