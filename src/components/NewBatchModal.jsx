@@ -40,6 +40,28 @@ export default function NewBatchModal({ farmId, farms = [], initialFarmId, onClo
   const [saving,        setSaving]        = useState(false)
   const [error,         setError]         = useState('')
 
+  // Stock already distributed to this farm before any batch existed (batch_id IS NULL) —
+  // offered here so it can be folded into the batch about to be created.
+  const [unassignedDist,   setUnassignedDist]   = useState([])
+  const [selectedDistIds,  setSelectedDistIds]  = useState(new Set())
+
+  useEffect(() => {
+    async function loadUnassigned() {
+      if (!form.farm_id || !organization?.id) { setUnassignedDist([]); setSelectedDistIds(new Set()); return }
+      const { data } = await supabase
+        .from('distributions')
+        .select('id, item_name, quantity, unit, date')
+        .eq('organization_id', organization.id)
+        .eq('farm_id', form.farm_id)
+        .is('batch_id', null)
+        .order('date')
+      const list = data || []
+      setUnassignedDist(list)
+      setSelectedDistIds(new Set(list.map(d => d.id)))
+    }
+    loadUnassigned()
+  }, [form.farm_id, organization?.id])
+
   useEffect(() => {
     async function load() {
       const queries = [getChickBalance(organization?.id)]
@@ -138,6 +160,15 @@ export default function NewBatchModal({ farmId, farms = [], initialFarmId, onClo
 
     if (batchErr) { setError(batchErr.message); setSaving(false); return }
 
+    // Fold any selected pre-existing farm stock (distributed before this batch existed) into it
+    const idsToAssign = [...selectedDistIds]
+    if (idsToAssign.length > 0) {
+      await supabase.from('distributions').update({ batch_id: inserted.id })
+        .in('id', idsToAssign).eq('organization_id', organization?.id)
+      await supabase.from('farm_expenses').update({ batch_id: inserted.id })
+        .in('distribution_id', idsToAssign).eq('organization_id', organization?.id)
+    }
+
     // Build per-lot allocation rows (base cost + ancillary per bird)
     const lotCostMap      = Object.fromEntries(chickLots.map(l => [l.id, l.costPerUnit]))
     const lotAncillaryMap = Object.fromEntries(Object.entries(lotAncillary).map(([id, v]) => [id, parseFloat(v) || 0]))
@@ -221,6 +252,31 @@ export default function NewBatchModal({ farmId, farms = [], initialFarmId, onClo
               <select required value={form.farm_id} onChange={set('farm_id')} className={inputCls + ' bg-white'}>
                 {farms.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
               </select>
+            </div>
+          )}
+
+          {/* Unassigned farm stock — distributed before any batch existed */}
+          {unassignedDist.length > 0 && (
+            <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 space-y-2">
+              <p className="text-xs font-semibold text-blue-700">
+                This farm has stock already recorded with no batch — include it in this batch?
+              </p>
+              <div className="space-y-1.5">
+                {unassignedDist.map(d => (
+                  <label key={d.id} className="flex items-center gap-2 text-xs text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={selectedDistIds.has(d.id)}
+                      onChange={e => setSelectedDistIds(prev => {
+                        const next = new Set(prev)
+                        if (e.target.checked) next.add(d.id); else next.delete(d.id)
+                        return next
+                      })}
+                    />
+                    {fmtQty(d.quantity)} {d.unit} {d.item_name} — {formatDate(d.date, i18n.language)}
+                  </label>
+                ))}
+              </div>
             </div>
           )}
 

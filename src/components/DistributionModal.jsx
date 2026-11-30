@@ -212,6 +212,12 @@ export default function DistributionModal({ farmId, initialBatchId, onClose, onS
       const item       = ln.items.find(it => it.id === ln.item_id)
       if (!item) { setError(`Item ${i + 1}: select an item`); return }
 
+      const lineTypeName = itemTypes.find(t => t.id === ln.typeId)?.name?.toLowerCase() || ''
+      if (!batchId && lineTypeName.includes('chick')) {
+        setError(`Item ${i + 1}: chicks need a batch — start a batch first, or add chicks from the batch page`)
+        return
+      }
+
       const stockRow   = stock.find(s => s.item_name.toLowerCase() === item.name.toLowerCase())
       const available  = stockRow ? (stockMap[stockRow.id] ?? Number(stockRow.quantity)) : 0
       const canonQty   = lineCanonQty(ln)
@@ -352,12 +358,12 @@ export default function DistributionModal({ farmId, initialBatchId, onClose, onS
 
           {/* Batch */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">{t('sales.batch')} *</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">{t('sales.batch')} {activeBatches.length > 0 ? '*' : ''}</label>
             {batchesLoading ? (
               <p className="text-xs text-gray-400 py-2">{t('common.loading')}</p>
             ) : hasNoBatches ? (
-              <div className="rounded-lg bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-800">
-                ⚠ {t('distributions.noActiveBatch')}. Start a batch first before recording a distribution.
+              <div className="rounded-lg bg-blue-50 border border-blue-200 px-4 py-3 text-sm text-blue-800">
+                ℹ No active batch yet. This will be recorded as unassigned farm stock — you can fold it into a batch when you Start Batch for this farm.
               </div>
             ) : activeBatches.length === 1 ? (
               <div className="rounded-lg bg-green-50 border border-green-200 px-4 py-2 text-sm text-green-800">
@@ -382,7 +388,7 @@ export default function DistributionModal({ farmId, initialBatchId, onClose, onS
           </div>
 
           {/* Item lines */}
-          <div className={`space-y-3 ${hasNoBatches ? 'opacity-40 pointer-events-none' : ''}`}>
+          <div className="space-y-3">
             {lines.map((ln, i) => {
               const item         = ln.items.find(it => it.id === ln.item_id)
               const stockRow     = item ? stock.find(s => s.item_name.toLowerCase() === item.name.toLowerCase()) : null
@@ -615,7 +621,7 @@ export default function DistributionModal({ farmId, initialBatchId, onClose, onS
           <div className="flex gap-3 pt-1">
             <button type="button" onClick={onClose}
               className="flex-1 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition">{t('common.cancel')}</button>
-            <button type="submit" disabled={saving || hasNoBatches}
+            <button type="submit" disabled={saving}
               className="flex-1 rounded-lg bg-green-600 hover:bg-green-700 disabled:opacity-60 px-4 py-2 text-sm font-semibold text-white transition">
               {saving ? t('common.loading') : t('farms.recordDistribution')}
             </button>
