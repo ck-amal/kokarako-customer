@@ -361,7 +361,7 @@ export default function DistributionModal({ farmId, initialBatchId, onClose, onS
               <p className="text-xs text-gray-400 py-2">{t('common.loading')}</p>
             ) : (
               <select value={batchId} onChange={e => setBatchId(e.target.value)} className={inputCls + ' bg-white'}>
-                <option value="">— No batch yet (hold at farm) —</option>
+                <option value="">— Not tied to a batch (hold at farm) —</option>
                 {activeBatches.map(b => (
                   <option key={b.id} value={b.id}>
                     {t('sales.batch')} started {fmtDate(b.start_date, i18n.language)} — {Number(b.chick_count).toLocaleString('en-IN')} chicks
@@ -371,7 +371,7 @@ export default function DistributionModal({ farmId, initialBatchId, onClose, onS
             )}
             {!batchesLoading && !batchId && (
               <p className="text-xs text-blue-600 mt-1.5">
-                ℹ Recorded as unassigned farm stock — fold it into a batch later from Start Batch.
+                ℹ Recorded as farm stock, not tied to a batch — fold it into a batch later from Start Batch.
               </p>
             )}
           </div>

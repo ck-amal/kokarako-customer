@@ -259,7 +259,7 @@ export default function NewBatchModal({ farmId, farms = [], initialFarmId, onClo
           {unassignedDist.length > 0 && (
             <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 space-y-2">
               <p className="text-xs font-semibold text-blue-700">
-                This farm has stock already recorded with no batch — include it in this batch?
+                This farm has stock already recorded that isn't tied to a batch — include it in this batch?
               </p>
               <div className="space-y-1.5">
                 {unassignedDist.map(d => (
