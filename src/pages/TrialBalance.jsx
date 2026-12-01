@@ -76,13 +76,22 @@ export default function TrialBalance() {
       supabase.from('sales').select('total_amount, final_amount, item_quantity, purchase_cost_per_unit').eq('organization_id', oid).eq('status', 'confirmed').eq('sale_type', 'goods').gte('date', start).lte('date', end),
       supabase.from('farm_expenses').select('farm_id, item_type, total_cost').eq('organization_id', oid).gte('date', start).lte('date', end),
       supabase.from('farm_expense_returns').select('farm_id, item_type, total_cost').eq('organization_id', oid).gte('date', start).lte('date', end),
-      supabase.from('expenses').select('category, amount').eq('organization_id', oid).gte('date', start).lte('date', end),
+      supabase.from('expenses').select('category, amount, batch_id').eq('organization_id', oid).gte('date', start).lte('date', end),
       supabase.from('batches').select('id').eq('organization_id', oid).eq('status', 'sold').gte('sold_at', start).lte('sold_at', end),
     ])
 
     // Chick purchases for batches started in period
     const { data: stB } = await supabase.from('batches').select('id, farm_id').eq('organization_id', oid).gte('start_date', start).lte('start_date', end)
     const bfMap = Object.fromEntries((stB || []).map(b => [b.id, b.farm_id]))
+
+    // Resolve farm for any batch-tagged expense whose batch didn't start within this FY
+    // period (e.g. an older/still-active batch) — bfMap above only covers batches started in-period.
+    const expBatchIds = [...new Set((ex || []).filter(e => e.batch_id && !(e.batch_id in bfMap)).map(e => e.batch_id))]
+    if (expBatchIds.length > 0) {
+      const { data: extraBatches } = await supabase.from('batches').select('id, farm_id').in('id', expBatchIds)
+      for (const b of (extraBatches || [])) bfMap[b.id] = b.farm_id
+    }
+
     let cpData = []
     if ((stB || []).length > 0) {
       const { data } = await supabase.from('batch_chick_purchases').select('batch_id, quantity, price_per_chick, ancillary_per_chick, total_cost').eq('organization_id', oid).in('batch_id', stB.map(b => b.id))
@@ -187,14 +196,17 @@ export default function TrialBalance() {
     return Math.max(0, g - c)
   }, [farmExp, farmExpRet])
 
+  // Expenses tagged to a batch belong to that farm's cost, not generic Indirect Expense —
+  // they're folded into FARM EXPENSES below instead (unless the batch can't be resolved to a farm).
   const expByCategory = useMemo(() => {
     const map = {}
     for (const e of expenses) {
+      if (e.batch_id && batchFarmMap[e.batch_id]) continue
       const cat = (e.category || 'Other').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
       map[cat] = (map[cat] || 0) + Number(e.amount)
     }
     return Object.entries(map).sort((a, b) => b[1] - a[1])
-  }, [expenses])
+  }, [expenses, batchFarmMap])
 
   const growingFeeAmt = useMemo(() => gfLedger.reduce((s, r) => s + Number(r.total_fee || 0), 0), [gfLedger])
 
@@ -264,11 +276,18 @@ export default function TrialBalance() {
       if (!farmId) continue
       expMap[farmId] = (expMap[farmId] || 0) + Number(r.total_cost || r.price_per_chick * r.quantity || 0)
     }
+    // Add batch-tagged general expenses (travel, vet, damage, etc.) — a cost tied to a
+    // batch is a farm cost, not a generic Indirect Expense line (see expByCategory above).
+    for (const r of expenses) {
+      const farmId = r.batch_id && batchFarmMap[r.batch_id]
+      if (!farmId) continue
+      expMap[farmId] = (expMap[farmId] || 0) + Number(r.amount || 0)
+    }
     return Object.entries(expMap)
       .filter(([, amt]) => amt > 0.01)
       .map(([farmId, amt]) => ({ id: farmId, name: farmMap[farmId] || farmId, balance: amt }))
       .sort((a, b) => a.name.localeCompare(b.name))
-  }, [farms, farmExp, farmExpRet, chickPurch, batchFarmMap])
+  }, [farms, farmExp, farmExpRet, chickPurch, batchFarmMap, expenses])
 
   // ─── Build sections ───────────────────────────────────────────────────────
 
