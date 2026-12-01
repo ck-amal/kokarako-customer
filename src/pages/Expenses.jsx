@@ -7,7 +7,7 @@ import { formatDate } from '../utils/dateFormat'
 import { useAuth } from '../contexts/AuthContext'
 import AuditInfo from '../components/AuditInfo'
 
-const CATEGORIES = ['labour', 'transport', 'utilities', 'veterinary', 'maintenance', 'misc']
+const CATEGORIES = ['labour', 'transport', 'utilities', 'veterinary', 'maintenance', 'damage', 'misc']
 
 const CATEGORY_STYLES = {
   labour:      'bg-blue-100   text-blue-700',
@@ -15,6 +15,7 @@ const CATEGORY_STYLES = {
   utilities:   'bg-yellow-100 text-yellow-700',
   veterinary:  'bg-teal-100   text-teal-700',
   maintenance: 'bg-orange-100 text-orange-700',
+  damage:      'bg-red-100    text-red-700',
   misc:        'bg-gray-100   text-gray-600',
 }
 
