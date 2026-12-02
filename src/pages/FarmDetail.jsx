@@ -1259,7 +1259,7 @@ export default function FarmDetail() {
   for (const e of farmExpenses) {
     if (!e.batch_id) continue
     const returnCredit = returnByDist[e.distribution_id] || 0
-    const netCost = Math.max(0, Number(e.total_cost || 0) - returnCredit)
+    const netCost = Math.max(0, Number(e.total_cost || 0) - returnCredit) + Number(e.extra_total_cost || 0)
     batchExpenses[e.batch_id] = (batchExpenses[e.batch_id] || 0) + netCost
   }
   for (const p of allChickProcurement) {
@@ -1278,8 +1278,13 @@ export default function FarmDetail() {
   // Feed & medicine cost from farm_expenses, net of any stock returns
   const feedReturnCredit     = farmExpenseReturns.filter(r => r.item_type?.toLowerCase().includes('feed')).reduce((s, r) => s + Number(r.total_cost || 0), 0)
   const medicineReturnCredit = farmExpenseReturns.filter(r => r.item_type?.toLowerCase().includes('medicine')).reduce((s, r) => s + Number(r.total_cost || 0), 0)
-  const feedCost     = roundCurrency(farmExpenses.filter(e => e.item_type === 'feed').reduce((s, e) => s + Number(e.total_cost || 0), 0) - feedReturnCredit)
-  const medicineCost = roundCurrency(farmExpenses.filter(e => e.item_type === 'medicine').reduce((s, e) => s + Number(e.total_cost || 0), 0) - medicineReturnCredit)
+  const feedCostBase     = roundCurrency(farmExpenses.filter(e => e.item_type === 'feed').reduce((s, e) => s + Number(e.total_cost || 0), 0) - feedReturnCredit)
+  const medicineCostBase = roundCurrency(farmExpenses.filter(e => e.item_type === 'medicine').reduce((s, e) => s + Number(e.total_cost || 0), 0) - medicineReturnCredit)
+  // Ancillary/handling markup on feed & medicine distributions — a real extra cost, same as BatchDetail includes it
+  const feedAncillaryCost     = roundCurrency(farmExpenses.filter(e => e.item_type === 'feed').reduce((s, e) => s + Number(e.extra_total_cost || 0), 0))
+  const medicineAncillaryCost = roundCurrency(farmExpenses.filter(e => e.item_type === 'medicine').reduce((s, e) => s + Number(e.extra_total_cost || 0), 0))
+  const feedCost     = feedCostBase + feedAncillaryCost
+  const medicineCost = medicineCostBase + medicineAncillaryCost
 
   // Chick cost — direct sum of procurement records linked to this farm's batches (via batch_id)
   const chickCost = roundCurrency(allChickProcurement.reduce((s, p) => s + Number(p.total_cost || 0), 0))
