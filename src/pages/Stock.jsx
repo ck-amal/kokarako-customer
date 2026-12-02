@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
-import { getProcurementLots } from '../lib/stockLedger'
+import { getProcurementLots, getAverageCostPerUnit } from '../lib/stockLedger'
 import { formatDate } from '../utils/dateFormat'
+import { formatCurrency, roundCurrency } from '../utils/format'
 import { useAuth } from '../contexts/AuthContext'
+
+const LOSS_KEYWORDS = /damage|dead|mortalit|wastage|loss|spoil|broken|expired/i
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -225,12 +228,29 @@ function StockDrawer({ item, entries, procLots, lotsLoading, totalOut, refMeta, 
 
 function AdjustStockModal({ item, organization, user, onClose, onSaved }) {
   const today = new Date().toISOString().slice(0, 10)
-  const [adjType,   setAdjType]   = useState('in')   // 'in' | 'out'
-  const [quantity,  setQuantity]  = useState('')
-  const [reason,    setReason]    = useState('')
-  const [adjDate,   setAdjDate]   = useState(today)
-  const [saving,    setSaving]    = useState(false)
-  const [error,     setError]     = useState('')
+  const [adjType,       setAdjType]       = useState('in')   // 'in' | 'out'
+  const [quantity,      setQuantity]      = useState('')
+  const [reason,        setReason]        = useState('')
+  const [adjDate,       setAdjDate]       = useState(today)
+  const [saving,        setSaving]        = useState(false)
+  const [error,         setError]         = useState('')
+  const [isLoss,        setIsLoss]        = useState(false)
+  const [lossTouched,   setLossTouched]   = useState(false)
+  const [avgCostPerUnit, setAvgCostPerUnit] = useState(0)
+
+  useEffect(() => {
+    getAverageCostPerUnit(item.item_name, { organizationId: organization?.id }).then(setAvgCostPerUnit)
+  }, [item.item_name, organization?.id])
+
+  // Suggest "loss" once the reason looks like damage/mortality/wastage — user can still override.
+  function onReasonChange(e) {
+    const val = e.target.value
+    setReason(val)
+    if (!lossTouched && adjType === 'out' && LOSS_KEYWORDS.test(val)) setIsLoss(true)
+  }
+
+  const qtyNum = parseFloat(quantity) || 0
+  const lossAmount = roundCurrency(qtyNum * avgCostPerUnit)
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -272,6 +292,23 @@ function AdjustStockModal({ item, organization, user, onClose, onSaved }) {
         ? Number(stockRow.quantity) + qty
         : Math.max(0, Number(stockRow.quantity) - qty)
       await supabase.from('stock').update({ quantity: newQty }).eq('id', stockRow.id)
+    }
+
+    // Marked as a loss (damage/mortality/wastage) → auto-log the matching expense so this
+    // doesn't silently unbalance the Trial Balance (the procurement cost was already booked,
+    // but no expense previously absorbed the value of stock removed outside a batch/distribution).
+    if (adjType === 'out' && isLoss && lossAmount > 0) {
+      await supabase.from('expenses').insert({
+        organization_id:       organization?.id,
+        batch_id:              null,
+        category:              'damage',
+        amount:                lossAmount,
+        description:           `${reason.trim()} — write-off: ${fmtQty(qty)} ${item.unit} of ${item.item_name} @ ${formatCurrency(avgCostPerUnit)}/unit`,
+        date:                  adjDate,
+        expense_category_type: 'operating',
+        created_by_id:         user?.id,
+        created_by_name:       userName,
+      })
     }
 
     onSaved()
@@ -347,12 +384,35 @@ function AdjustStockModal({ item, organization, user, onClose, onSaved }) {
               required
               type="text"
               value={reason}
-              onChange={e => setReason(e.target.value)}
+              onChange={onReasonChange}
               placeholder="e.g. Physical stocktake, damage, wastage…"
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
             />
             <p className="text-xs text-gray-400 mt-1">Required — this explains the discrepancy in audit trails</p>
           </div>
+
+          {/* Loss / damage → auto expense */}
+          {adjType === 'out' && (
+            <div className={`rounded-lg border px-3 py-2.5 ${isLoss ? 'bg-amber-50 border-amber-200' : 'border-gray-200'}`}>
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isLoss}
+                  onChange={e => { setIsLoss(e.target.checked); setLossTouched(true) }}
+                  className="mt-0.5"
+                />
+                <span className="text-sm text-gray-700">
+                  This is a loss (damage, mortality, wastage) — also record a matching expense
+                </span>
+              </label>
+              {isLoss && (
+                <p className="text-xs text-amber-700 mt-1.5 pl-6">
+                  Will add an expense of <span className="font-semibold">{formatCurrency(lossAmount)}</span>{' '}
+                  ({fmtQty(qtyNum)} {item.unit} @ {formatCurrency(avgCostPerUnit)}/unit, from average procurement cost), unassigned to any batch, not linked to an account.
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Preview new balance */}
           {quantity && (

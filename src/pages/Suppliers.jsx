@@ -546,17 +546,22 @@ export default function Suppliers() {
     setLoading(true)
     const { start, end } = currentMonthRange()
 
-    const [{ data: sups }, { data: procs }, { data: pays }, { data: monthPays }] = await Promise.all([
+    const [{ data: sups }, { data: procs }, { data: pays }, { data: monthPays }, { data: supExp }] = await Promise.all([
       supabase.from('contacts').select('*').eq('is_supplier', true).eq('organization_id', organization.id).eq('is_active', true).order('name'),
       supabase.from('procurement').select('supplier_id, cost').eq('organization_id', organization.id).not('supplier_id', 'is', null),
       supabase.from('supplier_payments').select('supplier_id, amount').eq('organization_id', organization.id),
       supabase.from('supplier_payments').select('amount').eq('organization_id', organization.id).gte('payment_date', start).lte('payment_date', end),
+      supabase.from('expenses').select('supplier_id, amount').eq('organization_id', organization.id).not('supplier_id', 'is', null),
     ])
 
     // Build outstanding per supplier
     const costMap = {}
     for (const r of procs || []) {
       costMap[r.supplier_id] = (costMap[r.supplier_id] || 0) + Number(r.cost)
+    }
+    // Expenses charged to a supplier as a liability (no real cash movement) also add to what's owed
+    for (const r of supExp || []) {
+      costMap[r.supplier_id] = (costMap[r.supplier_id] || 0) + Number(r.amount)
     }
     const paidMap = {}
     for (const r of pays || []) {
