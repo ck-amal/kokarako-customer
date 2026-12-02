@@ -1028,6 +1028,7 @@ export default function FarmDetail() {
   const [sales,                setSales]               = useState([])
   const [farmExpenses,         setFarmExpenses]        = useState([])
   const [farmExpenseReturns,   setFarmExpenseReturns]  = useState([])
+  const [generalExpenses,      setGeneralExpenses]     = useState([])
   const [allChickProcurement,  setAllChickProcurement] = useState([])
   const [stock,                setStock]               = useState([])
   const [vendors,              setVendors]             = useState([])
@@ -1090,6 +1091,7 @@ export default function FarmDetail() {
       { data: farmExpRetData },
       { data: farmStockData },
       salesResult,
+      genExpResult,
     ] = await Promise.all([
       supabase.from('distributions').select('*, procurement:procurement_id(id, invoice_number, date), batches(start_date), created_by_name, created_at, updated_by_name, updated_at').eq('farm_id', id).eq('organization_id', organization?.id).order('date', { ascending: true }),
       supabase.from('stock').select('id, item_name, quantity, unit').eq('organization_id', organization?.id).gt('quantity', 0).order('item_name'),
@@ -1103,6 +1105,9 @@ export default function FarmDetail() {
       batchIds.length
         ? supabase.from('sales').select('id, date, kg_sold, price_per_kg, total_amount, batch_id, contacts(name), created_by_name, created_at').in('batch_id', batchIds).eq('organization_id', organization?.id).order('date', { ascending: false })
         : Promise.resolve({ data: [] }),
+      batchIds.length
+        ? supabase.from('expenses').select('id, batch_id, category, amount, description, date').in('batch_id', batchIds).eq('organization_id', organization?.id).order('date', { ascending: false })
+        : Promise.resolve({ data: [] }),
     ])
 
     setDistributions(distData || [])
@@ -1113,6 +1118,7 @@ export default function FarmDetail() {
     setFarmExpenseReturns(farmExpRetData || [])
     setFarmStock(farmStockData || [])
     setSales(salesResult.data || [])
+    setGeneralExpenses(genExpResult.data || [])
 
     // Phase 3: cash_collection + growing fee ledger in parallel
     const saleIds = (salesResult.data || []).map(s => s.id)
@@ -1260,6 +1266,10 @@ export default function FarmDetail() {
     if (!p.batch_id) continue
     batchExpenses[p.batch_id] = (batchExpenses[p.batch_id] || 0) + Number(p.total_cost || 0)
   }
+  for (const e of generalExpenses) {
+    if (!e.batch_id) continue
+    batchExpenses[e.batch_id] = (batchExpenses[e.batch_id] || 0) + Number(e.amount || 0)
+  }
 
   // ─── P&L ──────────────────────────────────────────────────────────────────
 
@@ -1275,7 +1285,8 @@ export default function FarmDetail() {
   const chickCost = roundCurrency(allChickProcurement.reduce((s, p) => s + Number(p.total_cost || 0), 0))
 
   const growingFeeCost = growingFeeLedger.reduce((s, r) => s + Number(r.total_fee || 0), 0)
-  const totalCost   = chickCost + feedCost + medicineCost + growingFeeCost
+  const generalExpensesTotal = roundCurrency(generalExpenses.reduce((s, e) => s + Number(e.amount || 0), 0))
+  const totalCost   = chickCost + feedCost + medicineCost + growingFeeCost + generalExpensesTotal
   const grossProfit = revenue - totalCost
   const margin      = revenue > 0 ? (grossProfit / revenue) * 100 : 0
 
@@ -1522,6 +1533,7 @@ export default function FarmDetail() {
                     { label: t('batches.chickCost'),       value: formatCurrency(chickCost),       color: '#dc2626', bold: false },
                     { label: t('batches.feedCost'),        value: formatCurrency(feedCost),        color: '#dc2626', bold: false },
                     { label: t('batches.medicineCost'),    value: formatCurrency(medicineCost),    color: '#dc2626', bold: false },
+                    ...(generalExpensesTotal > 0 ? [{ label: 'General Expenses', value: formatCurrency(generalExpensesTotal), color: '#dc2626', bold: false }] : []),
                     ...(growingFeeCost > 0 ? [{ label: t('farms.growingFeeSection'), value: formatCurrency(growingFeeCost), color: '#7c3aed', bold: false }] : []),
                     { label: t('batches.totalExpenses'),   value: formatCurrency(totalCost),       color: '#dc2626', bold: true  },
                     { label: t('batches.grossProfit'),     value: (grossProfit < 0 ? '−' : '') + formatCurrency(Math.abs(grossProfit)), color: grossProfit >= 0 ? '#15803d' : '#dc2626', bold: true },
