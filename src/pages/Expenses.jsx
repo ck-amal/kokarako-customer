@@ -39,23 +39,25 @@ function CategoryBadge({ category }) {
 
 // ─── New expense modal ────────────────────────────────────────────────────────
 
-function ExpenseModal({ batches, onClose, onSaved }) {
+function ExpenseModal({ batches, expense, onClose, onSaved }) {
   const { t, i18n } = useTranslation()
   const { organization, user } = useAuth()
   const userName = user?.user_metadata?.full_name || user?.email || 'Unknown'
+  const isEdit = Boolean(expense)
   const [form, setForm] = useState({
-    batch_id:             '',
-    category:             'labour',
-    amount:               '',
-    description:          '',
-    date:                 new Date().toISOString().slice(0, 10),
-    expense_category_type: 'operating',
+    batch_id:             expense?.batch_id || '',
+    category:             expense?.category || 'labour',
+    amount:               expense?.amount ?? '',
+    description:          expense?.description || '',
+    date:                 expense?.date || new Date().toISOString().slice(0, 10),
+    expense_category_type: expense?.expense_category_type || 'operating',
     account_id:           '',
-    supplier_id:          '',
+    supplier_id:          expense?.supplier_id || '',
   })
   const [accounts,     setAccounts]     = useState([])
   const [suppliers,    setSuppliers]    = useState([])
-  const [paymentMode,  setPaymentMode]  = useState('none') // 'none' | 'account' | 'supplier'
+  const [paymentMode,  setPaymentMode]  = useState(isEdit ? (expense.supplier_id ? 'supplier' : 'loading') : 'none') // 'none' | 'account' | 'supplier' | 'loading'
+  const [existingTxnId, setExistingTxnId] = useState(null)
   const [saving, setSaving] = useState(false)
   const [error, setError]   = useState('')
 
@@ -64,11 +66,29 @@ function ExpenseModal({ batches, onClose, onSaved }) {
       .then(({ data }) => {
         const list = data || []
         setAccounts(list)
-        const cash = list.find(a => a.type === 'cash')
-        if (cash) { setForm(f => ({ ...f, account_id: cash.id })); setPaymentMode('account') }
+        if (!isEdit) {
+          const cash = list.find(a => a.type === 'cash')
+          if (cash) { setForm(f => ({ ...f, account_id: cash.id })); setPaymentMode('account') }
+        }
       })
     supabase.from('contacts').select('id, name, business_name').eq('organization_id', organization.id).eq('is_supplier', true).eq('is_active', true).order('name')
       .then(({ data }) => setSuppliers(data || []))
+
+    // Editing: find any linked account transaction so we know the current payment mode
+    if (isEdit && !expense.supplier_id) {
+      supabase.from('transactions').select('id, account_id')
+        .eq('organization_id', organization.id).eq('reference_type', 'expense').eq('reference_id', expense.id)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data) {
+            setExistingTxnId(data.id)
+            setForm(f => ({ ...f, account_id: data.account_id }))
+            setPaymentMode('account')
+          } else {
+            setPaymentMode('none')
+          }
+        })
+    }
   }, [])
 
   function set(field) { return e => setForm(p => ({ ...p, [field]: e.target.value })) }
@@ -95,35 +115,62 @@ function ExpenseModal({ batches, onClose, onSaved }) {
     }
     setSaving(true)
 
-    const { data: inserted, error } = await supabase.from('expenses').insert({
-      organization_id:      organization.id,
-      batch_id:             form.batch_id || null,
-      supplier_id:          paymentMode === 'supplier' ? form.supplier_id : null,
-      category:             form.category,
-      amount:               Number(form.amount),
-      description:          form.description.trim() || null,
-      date:                 form.date,
+    const payload = {
+      batch_id:              form.batch_id || null,
+      supplier_id:           paymentMode === 'supplier' ? form.supplier_id : null,
+      category:              form.category,
+      amount:                Number(form.amount),
+      description:           form.description.trim() || null,
+      date:                  form.date,
       expense_category_type: form.expense_category_type,
-      created_by_id:        user?.id,
-      created_by_name:      userName,
-    }).select('id').single()
+    }
 
-    if (error) { setError(error.message); setSaving(false); return }
-
-    if (paymentMode === 'account' && form.account_id && inserted) {
-      await supabase.from('transactions').insert({
+    let expenseId = expense?.id
+    if (isEdit) {
+      const { error } = await supabase.from('expenses').update({
+        ...payload,
+        updated_by_id:   user?.id,
+        updated_by_name: userName,
+      }).eq('id', expenseId).eq('organization_id', organization.id)
+      if (error) { setError(error.message); setSaving(false); return }
+    } else {
+      const { data: inserted, error } = await supabase.from('expenses').insert({
         organization_id:  organization.id,
-        account_id:       form.account_id,
-        transaction_type: 'out',
-        category:         'expense',
-        description:      form.description.trim() || `Expense — ${form.category}`,
-        amount:           Number(form.amount),
-        transaction_date: form.date,
-        reference_type:   'expense',
-        reference_id:     inserted.id,
+        ...payload,
         created_by_id:    user?.id,
         created_by_name:  userName,
-      })
+      }).select('id').single()
+      if (error) { setError(error.message); setSaving(false); return }
+      expenseId = inserted.id
+    }
+
+    // Reconcile the linked account transaction to match the chosen payment mode
+    if (paymentMode === 'account' && form.account_id) {
+      if (existingTxnId) {
+        await supabase.from('transactions').update({
+          account_id:       form.account_id,
+          amount:           Number(form.amount),
+          transaction_date: form.date,
+          description:      form.description.trim() || `Expense — ${form.category}`,
+        }).eq('id', existingTxnId).eq('organization_id', organization.id)
+      } else {
+        await supabase.from('transactions').insert({
+          organization_id:  organization.id,
+          account_id:       form.account_id,
+          transaction_type: 'out',
+          category:         'expense',
+          description:      form.description.trim() || `Expense — ${form.category}`,
+          amount:           Number(form.amount),
+          transaction_date: form.date,
+          reference_type:   'expense',
+          reference_id:     expenseId,
+          created_by_id:    user?.id,
+          created_by_name:  userName,
+        })
+      }
+    } else if (existingTxnId) {
+      // Switched away from "Paid from Account" — remove the now-stale transaction
+      await supabase.from('transactions').delete().eq('id', existingTxnId).eq('organization_id', organization.id)
     }
 
     onSaved()
@@ -135,7 +182,7 @@ function ExpenseModal({ batches, onClose, onSaved }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-6">
         <div className="flex items-center justify-between mb-5">
-          <h2 className="text-lg font-semibold text-gray-800">{t('expenses.addExpense')}</h2>
+          <h2 className="text-lg font-semibold text-gray-800">{isEdit ? 'Edit Expense' : t('expenses.addExpense')}</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
         </div>
 
@@ -275,7 +322,7 @@ function ExpenseModal({ batches, onClose, onSaved }) {
             </button>
             <button type="submit" disabled={saving}
               className="flex-1 rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-60 px-4 py-2 text-sm font-semibold text-white transition">
-              {saving ? `${t('common.save')}…` : t('expenses.addExpense')}
+              {saving ? `${t('common.save')}…` : isEdit ? t('common.save') : t('expenses.addExpense')}
             </button>
           </div>
 
@@ -289,12 +336,26 @@ function ExpenseModal({ batches, onClose, onSaved }) {
 
 export default function Expenses() {
   const { t, i18n } = useTranslation()
-  const { organization, canViewFinancials, canEdit } = useAuth()
+  const { organization, canViewFinancials, canEdit, canDelete } = useAuth()
   const [expenses, setExpenses]   = useState([])
   const [batches, setBatches]     = useState([])
   const [loading, setLoading]     = useState(true)
   const [showModal, setShowModal] = useState(false)
+  const [editingExpense, setEditingExpense] = useState(null)
+  const [deletingId, setDeletingId] = useState(null)
   const [catFilter, setCatFilter] = useState('all')
+
+  async function handleDelete(expense) {
+    if (!window.confirm(`Delete this ${formatCurrency(expense.amount)} expense${expense.description ? ` ("${expense.description}")` : ''}? This cannot be undone.`)) return
+    setDeletingId(expense.id)
+    await supabase.from('transactions').delete()
+      .eq('organization_id', organization.id).eq('reference_type', 'expense').eq('reference_id', expense.id)
+    const { error } = await supabase.from('expenses').delete()
+      .eq('id', expense.id).eq('organization_id', organization.id)
+    setDeletingId(null)
+    if (error) { window.alert(error.message); return }
+    fetchData()
+  }
 
   async function fetchData() {
     setLoading(true)
@@ -439,6 +500,7 @@ export default function Expenses() {
                       <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                   </th>
+                  {(canEdit || canDelete) && <th className="px-4 py-3"></th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
@@ -463,6 +525,29 @@ export default function Expenses() {
                     <td className="px-3 py-4 text-center">
                       <AuditInfo createdByName={e.created_by_name} createdAt={e.created_at} updatedByName={e.updated_by_name} updatedAt={e.updated_at} />
                     </td>
+                    {(canEdit || canDelete) && (
+                      <td className="px-4 py-4">
+                        <div className="flex items-center gap-1.5">
+                          {canEdit && (
+                            <button
+                              onClick={() => setEditingExpense(e)}
+                              className="rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 transition"
+                            >
+                              Edit
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              onClick={() => handleDelete(e)}
+                              disabled={deletingId === e.id}
+                              className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-500 hover:bg-red-50 transition disabled:opacity-50"
+                            >
+                              {deletingId === e.id ? '…' : 'Delete'}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -487,6 +572,15 @@ export default function Expenses() {
           batches={batches}
           onClose={() => setShowModal(false)}
           onSaved={() => { setShowModal(false); fetchData() }}
+        />
+      )}
+
+      {editingExpense && (
+        <ExpenseModal
+          batches={batches}
+          expense={editingExpense}
+          onClose={() => setEditingExpense(null)}
+          onSaved={() => { setEditingExpense(null); fetchData() }}
         />
       )}
     </div>
