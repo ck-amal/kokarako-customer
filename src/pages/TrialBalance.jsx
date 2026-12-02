@@ -44,6 +44,7 @@ export default function TrialBalance() {
   const [suppliers,      setSuppliers]      = useState([])
   const [allProcurement, setAllProcurement] = useState([])
   const [allSupPayments, setAllSupPayments] = useState([])
+  const [supplierExpenses, setSupplierExpenses] = useState([])
   const [accounts,       setAccounts]       = useState([])
   const [transactions,   setTransactions]   = useState([])
   const [farms,          setFarms]          = useState([])
@@ -130,6 +131,11 @@ export default function TrialBalance() {
       supabase.from('farm_expense_returns').select('total_cost').eq('organization_id', oid).lte('date', end),
       supabase.from('stock').select('item_name, quantity').eq('organization_id', oid).gt('quantity', 0),
     ])
+
+    // Expenses charged to a supplier as a liability — cumulative to `end`, same scope as
+    // allProcurement/allSupPayments below (supplier balance is a balance-sheet figure, not FY-period).
+    const { data: supExp } = await supabase.from('expenses').select('supplier_id, amount').eq('organization_id', oid).not('supplier_id', 'is', null).lte('date', end)
+    setSupplierExpenses(supExp || [])
 
     setChickenSales(cs || [])
     setGoodsSales(gs || [])
@@ -224,8 +230,12 @@ export default function TrialBalance() {
       purchMap[p.supplier_id] = (purchMap[p.supplier_id] || 0) + sign * Number(p.cost)
     }
     for (const p of allSupPayments) payMap[p.supplier_id] = (payMap[p.supplier_id] || 0) + Number(p.amount)
+    // Expenses charged to a supplier as a liability (no real cash movement) also add to what's owed
+    for (const e of supplierExpenses) {
+      purchMap[e.supplier_id] = (purchMap[e.supplier_id] || 0) + Number(e.amount || 0)
+    }
     return suppliers.map(s => ({ ...s, balance: Number(s.opening_balance || 0) + (purchMap[s.id] || 0) - (payMap[s.id] || 0) })).filter(s => Math.abs(s.balance) > 0.01)
-  }, [suppliers, allProcurement, allSupPayments, chickProcIds])
+  }, [suppliers, allProcurement, allSupPayments, chickProcIds, supplierExpenses])
 
   const accountRows = useMemo(() => {
     const txMap = {}

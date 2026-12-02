@@ -51,8 +51,11 @@ function ExpenseModal({ batches, onClose, onSaved }) {
     date:                 new Date().toISOString().slice(0, 10),
     expense_category_type: 'operating',
     account_id:           '',
+    supplier_id:          '',
   })
-  const [accounts, setAccounts] = useState([])
+  const [accounts,     setAccounts]     = useState([])
+  const [suppliers,    setSuppliers]    = useState([])
+  const [paymentMode,  setPaymentMode]  = useState('none') // 'none' | 'account' | 'supplier'
   const [saving, setSaving] = useState(false)
   const [error, setError]   = useState('')
 
@@ -62,20 +65,40 @@ function ExpenseModal({ batches, onClose, onSaved }) {
         const list = data || []
         setAccounts(list)
         const cash = list.find(a => a.type === 'cash')
-        if (cash) setForm(f => ({ ...f, account_id: cash.id }))
+        if (cash) { setForm(f => ({ ...f, account_id: cash.id })); setPaymentMode('account') }
       })
+    supabase.from('contacts').select('id, name, business_name').eq('organization_id', organization.id).eq('is_supplier', true).eq('is_active', true).order('name')
+      .then(({ data }) => setSuppliers(data || []))
   }, [])
 
   function set(field) { return e => setForm(p => ({ ...p, [field]: e.target.value })) }
 
+  function choosePaymentMode(mode) {
+    setPaymentMode(mode)
+    setForm(f => ({
+      ...f,
+      account_id:  mode === 'account'  ? f.account_id  : '',
+      supplier_id: mode === 'supplier' ? f.supplier_id : '',
+    }))
+  }
+
   async function handleSubmit(e) {
     e.preventDefault()
     setError('')
+    if (paymentMode === 'supplier' && !form.supplier_id) {
+      setError('Select a supplier to charge this expense to')
+      return
+    }
+    if (paymentMode === 'account' && !form.account_id) {
+      setError('Select an account this was paid from')
+      return
+    }
     setSaving(true)
 
     const { data: inserted, error } = await supabase.from('expenses').insert({
       organization_id:      organization.id,
       batch_id:             form.batch_id || null,
+      supplier_id:          paymentMode === 'supplier' ? form.supplier_id : null,
       category:             form.category,
       amount:               Number(form.amount),
       description:          form.description.trim() || null,
@@ -87,7 +110,7 @@ function ExpenseModal({ batches, onClose, onSaved }) {
 
     if (error) { setError(error.message); setSaving(false); return }
 
-    if (form.account_id && inserted) {
+    if (paymentMode === 'account' && form.account_id && inserted) {
       await supabase.from('transactions').insert({
         organization_id:  organization.id,
         account_id:       form.account_id,
@@ -195,21 +218,51 @@ function ExpenseModal({ batches, onClose, onSaved }) {
             </div>
           </div>
 
-          {/* Account */}
-          {accounts.length > 0 && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Pay from Account</label>
-              <select
-                value={form.account_id} onChange={set('account_id')}
-                className={inputCls + ' bg-white'}
-              >
-                <option value="">— don't record in ledger —</option>
+          {/* How is this settled? */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">How is this settled?</label>
+            <div className="flex gap-2 mb-2">
+              {[
+                { value: 'none',     label: 'Not recorded' },
+                ...(accounts.length  > 0 ? [{ value: 'account',  label: 'Paid from Account' }]   : []),
+                ...(suppliers.length > 0 ? [{ value: 'supplier', label: 'Supplier Liability' }]   : []),
+              ].map(opt => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => choosePaymentMode(opt.value)}
+                  className={`flex-1 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                    paymentMode === opt.value
+                      ? 'bg-amber-50 border-amber-400 text-amber-700'
+                      : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {paymentMode === 'account' && (
+              <select value={form.account_id} onChange={set('account_id')} className={inputCls + ' bg-white'}>
+                <option value="">— select account —</option>
                 {accounts.map(a => (
                   <option key={a.id} value={a.id}>{a.name}</option>
                 ))}
               </select>
-            </div>
-          )}
+            )}
+
+            {paymentMode === 'supplier' && (
+              <>
+                <select value={form.supplier_id} onChange={set('supplier_id')} className={inputCls + ' bg-white'}>
+                  <option value="">— select supplier —</option>
+                  {suppliers.map(s => (
+                    <option key={s.id} value={s.id}>{s.name}{s.business_name ? ` — ${s.business_name}` : ''}</option>
+                  ))}
+                </select>
+                <p className="text-xs text-gray-400 mt-1">Adds this amount to the supplier's outstanding payable — no cash is recorded.</p>
+              </>
+            )}
+          </div>
 
           {error && (
             <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>
@@ -248,7 +301,7 @@ export default function Expenses() {
     const [{ data: expData }, { data: batchData }] = await Promise.all([
       supabase
         .from('expenses')
-        .select('*, batches(start_date, farms(name)), created_by_name, created_at, updated_by_name, updated_at')
+        .select('*, batches(start_date, farms(name)), supplier:supplier_id(name), created_by_name, created_at, updated_by_name, updated_at')
         .eq('organization_id', organization.id)
         .order('date', { ascending: false }),
       supabase
@@ -393,7 +446,12 @@ export default function Expenses() {
                   <tr key={e.id} className="hover:bg-amber-50/40 transition">
                     <td className="px-5 py-4 text-gray-600 whitespace-nowrap">{formatDate(e.date, i18n.language)}</td>
                     <td className="px-5 py-4"><CategoryBadge category={e.category} /></td>
-                    <td className="px-5 py-4 text-gray-700">{e.description || <span className="text-gray-300">—</span>}</td>
+                    <td className="px-5 py-4 text-gray-700">
+                      {e.description || <span className="text-gray-300">—</span>}
+                      {e.supplier?.name && (
+                        <span className="block text-xs text-purple-600 mt-0.5">→ {e.supplier.name} (liability)</span>
+                      )}
+                    </td>
                     <td className="px-5 py-4 text-gray-500 text-xs">
                       {e.batches
                         ? `${e.batches.farms?.name} (${formatDate(e.batches.start_date, i18n.language)})`

@@ -421,7 +421,7 @@ function PaymentsTab({ payments }) {
 
 // ─── Ledger Tab ───────────────────────────────────────────────────────────────
 
-function LedgerTab({ procurements, payments }) {
+function LedgerTab({ procurements, payments, expenseLiabilities }) {
   const { t, i18n } = useTranslation()
 
   // Merge and sort by date ascending
@@ -439,6 +439,15 @@ function LedgerTab({ procurements, payments }) {
         credit: isReturn ? Math.abs(cost) : 0,
       }
     }),
+    ...expenseLiabilities.map(e => ({
+      id:     e.id,
+      date:   e.date,
+      type:   'expense',
+      label:  e.description || `Expense — ${e.category}`,
+      sub:    e.category,
+      debit:  Number(e.amount),
+      credit: 0,
+    })),
     ...payments.map(p => ({
       id:     p.id,
       date:   p.payment_date,
@@ -516,6 +525,7 @@ export default function SupplierDetail() {
   const [supplier,        setSupplier]        = useState(null)
   const [procurements,    setProcurements]    = useState([])
   const [payments,        setPayments]        = useState([])
+  const [expenseLiabilities, setExpenseLiabilities] = useState([])
   const [loading,         setLoading]         = useState(true)
   const [activeTab,       setActiveTab]       = useState('Purchases')
   const [payModal,        setPayModal]        = useState(false)
@@ -523,14 +533,16 @@ export default function SupplierDetail() {
 
   async function fetchAll() {
     setLoading(true)
-    const [{ data: sup }, { data: procs }, { data: pays }] = await Promise.all([
+    const [{ data: sup }, { data: procs }, { data: pays }, { data: supExp }] = await Promise.all([
       supabase.from('contacts').select('*').eq('organization_id', organization.id).eq('id', id).single(),
       supabase.from('procurement').select('*').eq('organization_id', organization.id).eq('supplier_id', id).order('date', { ascending: false }),
       supabase.from('supplier_payments').select('*, created_by_name, created_at').eq('organization_id', organization.id).eq('supplier_id', id).order('payment_date', { ascending: false }),
+      supabase.from('expenses').select('id, category, amount, description, date').eq('organization_id', organization.id).eq('supplier_id', id).order('date', { ascending: false }),
     ])
     setSupplier(sup)
     setProcurements(procs || [])
     setPayments(pays || [])
+    setExpenseLiabilities(supExp || [])
     setLoading(false)
   }
 
@@ -542,8 +554,9 @@ export default function SupplierDetail() {
   const totalPurchased = procurements.filter(p => !p.is_return).reduce((s, p) => s + Number(p.cost), 0)
   const totalReturned  = procurements.filter(p =>  p.is_return).reduce((s, p) => s + Math.abs(Number(p.cost)), 0)
   const totalPaid      = payments.reduce((s, p) => s + Number(p.amount), 0)
+  const totalExpenseLiability = expenseLiabilities.reduce((s, e) => s + Number(e.amount || 0), 0)
   const openingBalance = Number(supplier?.opening_balance || 0)
-  const outstanding    = openingBalance + totalPurchased - totalReturned - totalPaid
+  const outstanding    = openingBalance + totalPurchased - totalReturned - totalPaid + totalExpenseLiability
 
   if (loading) {
     return (
@@ -615,6 +628,9 @@ export default function SupplierDetail() {
               Opening: {openingBalance > 0 ? '+' : ''}{formatCurrency(openingBalance)}
             </p>
           )}
+          {totalExpenseLiability > 0 && (
+            <p className="text-xs text-purple-500 mt-0.5">+ Expenses charged: {formatCurrency(totalExpenseLiability)}</p>
+          )}
         </div>
         {totalReturned > 0 && (
           <div className="bg-white rounded-2xl border border-teal-100 shadow-sm px-4 py-3">
@@ -664,7 +680,7 @@ export default function SupplierDetail() {
         <PaymentsTab payments={payments} />
       )}
       {activeTab === 'Ledger' && (
-        <LedgerTab procurements={procurements} payments={payments} />
+        <LedgerTab procurements={procurements} payments={payments} expenseLiabilities={expenseLiabilities} />
       )}
 
       {/* Payment modal */}
