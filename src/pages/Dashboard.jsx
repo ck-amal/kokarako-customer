@@ -8,7 +8,7 @@ import SubscriptionBanner from '../components/SubscriptionBanner'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const GROW_OUT_DAYS = 45
+const GROW_OUT_DAYS = 40
 
 function daysRemaining(startDate) {
   const start = new Date(startDate)

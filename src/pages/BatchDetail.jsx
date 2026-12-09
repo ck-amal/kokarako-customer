@@ -31,8 +31,8 @@ function DayBadge({ elapsed, status }) {
       </span>
     )
   }
-  const isOverdue     = elapsed > 45
-  const isApproaching = elapsed >= 40 && elapsed <= 45
+  const isOverdue     = elapsed > 40
+  const isApproaching = elapsed >= 35 && elapsed <= 40
   const bg    = isOverdue ? '#fef2f2' : isApproaching ? '#fffbeb' : '#f0fdf4'
   const color = isOverdue ? '#dc2626' : isApproaching ? '#d97706' : '#15803d'
   return (
@@ -1049,10 +1049,10 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   // ─── Derived data ─────────────────────────────────────────────────────────
 
   const elapsed       = daysElapsed(batch.start_date)
-  const daysToHarvest = 45 - elapsed
+  const daysToHarvest = 40 - elapsed
   const isActive      = batch.status === 'active'
-  const isOverdue     = isActive && elapsed > 45
-  const isApproaching = isActive && elapsed >= 40 && elapsed <= 45
+  const isOverdue     = isActive && elapsed > 40
+  const isApproaching = isActive && elapsed >= 35 && elapsed <= 40
   const alive         = Number(batch.chick_count || 0) - Number(batch.mortality_count || 0)
 
   // Financial

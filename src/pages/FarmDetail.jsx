@@ -1303,7 +1303,7 @@ export default function FarmDetail() {
   const totalMortality = batches.reduce((s, b) => s + Number(b.mortality_count || 0), 0)
   const activeBatchesList = batches.filter(b => b.status === 'active')
   const daysToHarvest = activeBatchesList.length === 0 ? '—' : (() => {
-    const minRemaining = Math.min(...activeBatchesList.map(b => 45 - daysElapsed(b.start_date)))
+    const minRemaining = Math.min(...activeBatchesList.map(b => 40 - daysElapsed(b.start_date)))
     return minRemaining < 0 ? t('batches.daysOverdue', { days: Math.abs(minRemaining) }) : `${minRemaining}d`
   })()
 
@@ -1482,7 +1482,7 @@ export default function FarmDetail() {
               })()}
               {(() => {
                 const minDays = activeBatchesList.length > 0
-                  ? Math.min(...activeBatchesList.map(b => 45 - daysElapsed(b.start_date)))
+                  ? Math.min(...activeBatchesList.map(b => 40 - daysElapsed(b.start_date)))
                   : null
                 const bg = minDays === null ? 'var(--surface-2)' : minDays < 0 ? '#fef2f2' : minDays <= 7 ? '#fffbeb' : '#f0fdf4'
                 const col = minDays === null ? 'var(--text-muted)' : minDays < 0 ? '#dc2626' : minDays <= 7 ? '#d97706' : '#15803d'
@@ -1811,8 +1811,8 @@ export default function FarmDetail() {
                   {filteredBatches.map(b => {
                     const elapsed       = daysElapsed(b.start_date)
                     const isActive      = b.status === 'active'
-                    const isApproaching = isActive && elapsed >= 40 && elapsed <= 45
-                    const isOverdue     = isActive && elapsed > 45
+                    const isApproaching = isActive && elapsed >= 35 && elapsed <= 40
+                    const isOverdue     = isActive && elapsed > 40
                     const bExp   = batchExpenses[b.id] || 0
                     const bRev   = batchRevenue[b.id]  || 0
                     const bProfit = bRev - bExp
