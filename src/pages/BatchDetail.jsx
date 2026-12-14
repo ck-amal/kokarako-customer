@@ -423,6 +423,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   // ── Action state ──
   const [saving,         setSaving]         = useState(false)
   const [actionError,    setActionError]    = useState('')
+  const [soldValidationError, setSoldValidationError] = useState('')
   const [editModal,        setEditModal]        = useState(false)
   const [editForm,         setEditForm]         = useState({ chick_count: '', start_date: '' })
   const [editChickLots,    setEditChickLots]    = useState([])
@@ -731,22 +732,22 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   }
 
   function promptMarkStatus(newStatus) {
-    if (newStatus !== 'active' && sales.length === 0) {
-      setActionError(`Cannot mark as ${newStatus} — record at least one sale first.`)
-      return
-    }
     if (newStatus === 'sold') {
       const liveSales = sales.filter(s => s.status !== 'rejected')
       if (liveSales.length === 0) {
-        setActionError('Cannot mark as sold — record at least one sale first.')
+        setSoldValidationError('Record at least one sale before marking this batch as sold.')
         return
       }
       const unconfirmed = liveSales.filter(s => s.status !== 'confirmed')
       if (unconfirmed.length > 0) {
-        setActionError(`Cannot mark as sold — ${unconfirmed.length} sale${unconfirmed.length > 1 ? 's are' : ' is'} still pending confirmation. Confirm all sales first.`)
+        setSoldValidationError(`${unconfirmed.length} sale${unconfirmed.length > 1 ? 's are' : ' is'} still pending confirmation. Confirm all sales before marking this batch as sold.`)
         return
       }
       handleMarkAsSold()
+      return
+    }
+    if (newStatus !== 'active' && sales.length === 0) {
+      setActionError(`Cannot mark as ${newStatus} — record at least one sale first.`)
       return
     }
     const label = newStatus === 'active' ? 'Reactivate' : newStatus.charAt(0).toUpperCase() + newStatus.slice(1)
@@ -2413,6 +2414,22 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
     )}
 
     {/* ── Confirm Status Modal ─────────────────────────────────────────── */}
+    {soldValidationError && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+        <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-6 text-center">
+          <p className="text-3xl mb-3">⚠️</p>
+          <h2 className="text-lg font-semibold text-gray-800 mb-2">Cannot Mark as Sold</h2>
+          <p className="text-sm text-gray-600 mb-5">{soldValidationError}</p>
+          <button
+            onClick={() => setSoldValidationError('')}
+            className="w-full rounded-lg bg-gray-800 hover:bg-gray-900 px-4 py-2 text-sm font-semibold text-white transition"
+          >
+            OK
+          </button>
+        </div>
+      </div>
+    )}
+
     {confirmModal && (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
         <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-6">
