@@ -9,7 +9,7 @@ function fmtDate(d) {
 }
 
 export default function StockReturnModal({ distribution, onClose, onSaved }) {
-  const { organization } = useAuth()
+  const { organization, user } = useAuth()
   const [farmExpense,     setFarmExpense]     = useState(null)
   const [alreadyReturned, setAlreadyReturned] = useState(0)
   const [factor,          setFactor]          = useState(0)
@@ -149,6 +149,25 @@ export default function StockReturnModal({ distribution, onClose, onSaved }) {
         handling_charges: handlingChargesTotal,
         date:             form.date,
       })
+
+      // Waste write-off: the farm is credited above but nothing else recognizes this as a
+      // loss — book it as a Damage expense so it doesn't just vanish from the books. batch_id
+      // is kept for traceability only; it's excluded from that batch's own P&L and from Farm
+      // Expenses in the Trial Balance (see BatchDetail.jsx / TrialBalance.jsx 'damage' filters).
+      if (!form.return_to_stock && netCredit > 0) {
+        const userName = user?.user_metadata?.full_name || user?.email || 'Unknown'
+        await supabase.from('expenses').insert({
+          organization_id:       organization?.id,
+          batch_id:              distribution.batch_id || null,
+          category:              'damage',
+          amount:                netCredit,
+          description:           `${form.reason.trim() || 'Waste write-off'} — ${returnQty % 1 === 0 ? returnQty : returnQty.toFixed(3)} ${distribution.unit} of ${distribution.item_name} @ ${formatCurrency(costPerUnit)}/unit`,
+          date:                  form.date,
+          expense_category_type: 'operating',
+          created_by_id:         user?.id,
+          created_by_name:       userName,
+        })
+      }
     }
 
     await supabase.from('distributions')

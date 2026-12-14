@@ -518,6 +518,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
       .select('id, category, amount, description, date')
       .eq('batch_id', batchId)
       .eq('organization_id', organization?.id)
+      .neq('category', 'damage') // damage write-offs keep batch_id for traceability only — not part of this batch's own P&L
       .order('date', { ascending: true })
     setGeneralExpenses(genExpData || [])
 
@@ -563,6 +564,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
       .select('id, category, amount, description, date')
       .eq('batch_id', batchId)
       .eq('organization_id', organization?.id)
+      .neq('category', 'damage') // damage write-offs keep batch_id for traceability only — not part of this batch's own P&L
       .order('date', { ascending: true })
     setGeneralExpenses(genExpData || [])
 

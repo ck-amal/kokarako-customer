@@ -1104,7 +1104,7 @@ export default function FarmDetail() {
         ? supabase.from('sales').select('id, date, kg_sold, price_per_kg, total_amount, batch_id, contacts(name), created_by_name, created_at').in('batch_id', batchIds).eq('organization_id', organization?.id).order('date', { ascending: true })
         : Promise.resolve({ data: [] }),
       batchIds.length
-        ? supabase.from('expenses').select('id, batch_id, category, amount, description, date').in('batch_id', batchIds).eq('organization_id', organization?.id).order('date', { ascending: false })
+        ? supabase.from('expenses').select('id, batch_id, category, amount, description, date').in('batch_id', batchIds).eq('organization_id', organization?.id).neq('category', 'damage').order('date', { ascending: false })
         : Promise.resolve({ data: [] }),
     ])
 
