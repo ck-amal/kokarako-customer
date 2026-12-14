@@ -318,18 +318,23 @@ export function GoodsSaleModal({ vendors, onClose, onSaved }) {
   useEffect(() => {
     async function loadItems() {
       setLoadingItems(true)
-      const [{ data: stockData }, { data: itemsData }] = await Promise.all([
-        supabase.from('stock').select('item_name, quantity, avg_cost').eq('organization_id', organization.id).gt('quantity', 0),
+      // Available quantity must come from the ledger (stock_ledger via get_stock_balances),
+      // not the stock.quantity cache — that cache can drift from the real balance.
+      const [{ data: balances }, { data: stockData }, { data: itemsData }] = await Promise.all([
+        supabase.rpc('get_stock_balances', { p_organization_id: organization.id }),
+        supabase.from('stock').select('item_name, avg_cost').eq('organization_id', organization.id),
         supabase.from('items').select('id, name, unit, item_types(name)').eq('organization_id', organization.id).eq('is_active', true),
       ])
-      const stockMap = {}
-      for (const s of (stockData || [])) stockMap[s.item_name.toLowerCase()] = s
+      const balanceMap = {}
+      for (const b of (balances || [])) balanceMap[b.item_name.toLowerCase()] = Number(b.balance || 0)
+      const avgCostMap = {}
+      for (const s of (stockData || [])) avgCostMap[s.item_name.toLowerCase()] = Number(s.avg_cost || 0)
       const merged = (itemsData || [])
-        .filter(item => stockMap[item.name.toLowerCase()])
+        .filter(item => (balanceMap[item.name.toLowerCase()] || 0) > 0)
         .map(item => ({
           ...item,
-          stockQty: Number(stockMap[item.name.toLowerCase()].quantity),
-          avgCost:  Number(stockMap[item.name.toLowerCase()].avg_cost || 0),
+          stockQty: balanceMap[item.name.toLowerCase()],
+          avgCost:  avgCostMap[item.name.toLowerCase()] || 0,
         }))
       setItemsWithStock(merged)
       if (merged.length > 0) setForm(f => ({ ...f, item_id: merged[0].id }))

@@ -52,11 +52,7 @@ export default function TrialBalance() {
   const [gfAdvAll,       setGfAdvAll]       = useState([])
   const [gfPayAll,       setGfPayAll]       = useState([])
   const [batchFarmMap,   setBatchFarmMap]   = useState({})
-  const [farmExpAllAmt,     setFarmExpAllAmt]     = useState(0)
-  const [farmExpRetAllAmt,  setFarmExpRetAllAmt]  = useState(0)
-  const [chickPurchCumul,   setChickPurchCumul]   = useState(0)
   const [stockItems,        setStockItems]        = useState([])
-  const [chickProcIds,      setChickProcIds]      = useState(new Set())
 
   useEffect(() => {
     fetchData(fromDate, asOf)
@@ -113,7 +109,7 @@ export default function TrialBalance() {
       { data: sups }, { data: aProc },  { data: aSupPay },
       { data: accts },{ data: txns },
       { data: fms },  { data: gfla },   { data: gfaa },   { data: gfpa },
-      { data: fea },  { data: fera },   { data: stk },
+      { data: stockBalances }, { data: stk },
     ] = await Promise.all([
       supabase.from('contacts').select('id, name').eq('organization_id', oid).eq('is_vendor', true).order('name'),
       supabase.from('sales').select('vendor_id, total_amount, final_amount').eq('organization_id', oid).eq('status', 'confirmed').lte('date', end),
@@ -127,9 +123,10 @@ export default function TrialBalance() {
       supabase.from('growing_fee_ledger').select('farm_id, total_fee').eq('organization_id', oid).lte('created_at', end + 'T23:59:59Z'),
       supabase.from('growing_fee_advances').select('farm_id, amount').eq('organization_id', oid).lte('payment_date', end),
       supabase.from('growing_fee_payments').select('farm_id, amount').eq('organization_id', oid).lte('payment_date', end),
-      supabase.from('farm_expenses').select('total_cost').eq('organization_id', oid).lte('date', end),
-      supabase.from('farm_expense_returns').select('total_cost').eq('organization_id', oid).lte('date', end),
-      supabase.from('stock').select('item_name, quantity').eq('organization_id', oid).gt('quantity', 0),
+      // True stock balance comes from the ledger (same source as the Stock page) — the
+      // `stock.quantity` column is only a cache and can drift from the real balance.
+      supabase.rpc('get_stock_balances', { p_organization_id: oid }),
+      supabase.from('stock').select('item_name, avg_cost').eq('organization_id', oid),
     ])
 
     // Expenses charged to a supplier as a liability — cumulative to `end`, same scope as
@@ -157,21 +154,13 @@ export default function TrialBalance() {
     setGfAdvAll(gfaa || [])
     setGfPayAll(gfpa || [])
     setBatchFarmMap(bfMap)
-    setFarmExpAllAmt((fea || []).reduce((s, r) => s + Number(r.total_cost || 0), 0))
-    setFarmExpRetAllAmt((fera || []).reduce((s, r) => s + Number(r.total_cost || 0), 0))
-    setStockItems(stk || [])
-
-    // Cumulative chick purchases (all batches up to `end`) — for Chick Cost Payable on CR side
-    const { data: allBatches } = await supabase.from('batches').select('id').eq('organization_id', oid).lte('start_date', end)
-    let chickCumulTotal = 0
-    const chickProcIdSet = new Set()
-    if ((allBatches || []).length > 0) {
-      const { data: cpAll } = await supabase.from('batch_chick_purchases').select('total_cost, procurement_id').eq('organization_id', oid).in('batch_id', allBatches.map(b => b.id))
-      chickCumulTotal = (cpAll || []).reduce((s, r) => s + Number(r.total_cost || 0), 0)
-      for (const r of (cpAll || [])) { if (r.procurement_id) chickProcIdSet.add(r.procurement_id) }
-    }
-    setChickPurchCumul(chickCumulTotal)
-    setChickProcIds(chickProcIdSet)
+    const avgCostMap = {}
+    for (const s of (stk || [])) avgCostMap[s.item_name.toLowerCase().trim()] = Number(s.avg_cost || 0)
+    setStockItems((stockBalances || []).map(b => ({
+      item_name: b.item_name,
+      balance:   Number(b.balance || 0),
+      avg_cost:  avgCostMap[b.item_name.toLowerCase().trim()] ?? 0,
+    })))
 
     setLoading(false)
   }
@@ -235,7 +224,7 @@ export default function TrialBalance() {
       purchMap[e.supplier_id] = (purchMap[e.supplier_id] || 0) + Number(e.amount || 0)
     }
     return suppliers.map(s => ({ ...s, balance: Number(s.opening_balance || 0) + (purchMap[s.id] || 0) - (payMap[s.id] || 0) })).filter(s => Math.abs(s.balance) > 0.01)
-  }, [suppliers, allProcurement, allSupPayments, chickProcIds, supplierExpenses])
+  }, [suppliers, allProcurement, allSupPayments, supplierExpenses])
 
   const accountRows = useMemo(() => {
     const txMap = {}
@@ -247,17 +236,13 @@ export default function TrialBalance() {
     return accounts.map(a => ({ ...a, balance: Number(a.opening_balance || 0) + (txMap[a.id]?.in || 0) - (txMap[a.id]?.out || 0) })).filter(a => Math.abs(a.balance) > 0.01)
   }, [accounts, transactions])
 
-  // Closing stock = feed/medicine procurement cost − cumulative distribution cost
-  // Chick procurement excluded because chick cost is fully expensed (no inventory remains)
-  const cumulProcCost = useMemo(() =>
-    allProcurement
-      .filter(p => !chickProcIds.has(p.id))
-      .reduce((s, p) => s + (p.is_return ? -1 : 1) * Number(p.cost || 0), 0),
-  [allProcurement, chickProcIds])
-
+  // Closing stock = real ledger balance (same get_stock_balances RPC as the Stock page) valued at
+  // avg_cost — not the stock.quantity cache (which can drift) and not a derived
+  // procurement-minus-distribution estimate (which drifts whenever distribution/return entries
+  // lag behind procurement entries).
   const stockValue = useMemo(() =>
-    Math.max(0, cumulProcCost - (farmExpAllAmt - farmExpRetAllAmt)),
-  [cumulProcCost, farmExpAllAmt, farmExpRetAllAmt])
+    stockItems.reduce((s, item) => s + Math.max(0, item.balance) * item.avg_cost, 0),
+  [stockItems])
 
   const farmRows = useMemo(() => {
     const feeMap = {}; const advMap = {}; const payMap = {}
