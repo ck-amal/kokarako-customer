@@ -213,7 +213,9 @@ export default function TrialBalance() {
   const expByCategory = useMemo(() => {
     const map = {}
     for (const e of expenses) {
-      if (e.batch_id && batchFarmMap[e.batch_id]) continue
+      // Damage/waste write-offs always land here, even when tagged with a batch_id —
+      // that batch_id is for traceability only, not a reason to fold it into that farm's cost.
+      if (e.category !== 'damage' && e.batch_id && batchFarmMap[e.batch_id]) continue
       const cat = (e.category || 'Other').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
       map[cat] = (map[cat] || 0) + Number(e.amount)
     }
@@ -288,9 +290,12 @@ export default function TrialBalance() {
       if (!farmId) continue
       expMap[farmId] = (expMap[farmId] || 0) + Number(r.total_cost || r.price_per_chick * r.quantity || 0)
     }
-    // Add batch-tagged general expenses (travel, vet, damage, etc.) — a cost tied to a
-    // batch is a farm cost, not a generic Indirect Expense line (see expByCategory above).
+    // Add batch-tagged general expenses (travel, vet, etc.) — a cost tied to a batch is a
+    // farm cost, not a generic Indirect Expense line (see expByCategory above). Damage/waste
+    // write-offs are the exception — they keep batch_id for traceability but always belong
+    // in Indirect Expense, not this farm's cost, so they're excluded here too.
     for (const r of expenses) {
+      if (r.category === 'damage') continue
       const farmId = r.batch_id && batchFarmMap[r.batch_id]
       if (!farmId) continue
       expMap[farmId] = (expMap[farmId] || 0) + Number(r.amount || 0)
