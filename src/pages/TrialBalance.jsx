@@ -423,6 +423,10 @@ export default function TrialBalance() {
             <p className="text-lg font-bold text-gray-800 mt-3">
               Trial Balance: {new Date(fromDate).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })} — {new Date(asOf).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })}
             </p>
+            {/* TEMP DEBUG — remove once the Farm Expenses shortfall is diagnosed */}
+            <p className="text-xs text-red-500 font-mono mt-1">
+              DEBUG: chickPurch rows={chickPurch.length}, chickPurch total=₹{chickPurch.reduce((s, r) => s + Number(r.total_cost || 0), 0).toLocaleString('en-IN')}, batchFarmMap keys={Object.keys(batchFarmMap).length}, farmExp rows={farmExp.length}, farmExp total=₹{farmExp.reduce((s, r) => s + Number(r.total_cost || 0), 0).toLocaleString('en-IN')}
+            </p>
           </div>
 
           {/* Table */}
