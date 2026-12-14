@@ -95,9 +95,10 @@ export function ChickenSaleModal({ batches, vendors, onClose, onSaved, sale = nu
   async function handleSubmit(e) {
     e.preventDefault()
     setError('')
-    const count = parseInt(form.chicken_count)
-    if (!count || count <= 0) { setError('Enter number of chickens'); return }
-    if (!isEdit && count > available) {
+    const hasCount = form.chicken_count.trim() !== ''
+    const count    = hasCount ? parseInt(form.chicken_count) : null
+    if (hasCount && (!count || count <= 0)) { setError('Enter a valid number of chickens, or leave it blank'); return }
+    if (!isEdit && count != null && count > available) {
       setError(`Only ${available.toLocaleString('en-IN')} birds available (${batchLive.toLocaleString('en-IN')} live − ${alreadySold.toLocaleString('en-IN')} already sold)`)
       return
     }
@@ -192,9 +193,9 @@ export function ChickenSaleModal({ batches, vendors, onClose, onSaved, sale = nu
 
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">No. of Chickens *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">No. of Chickens <span className="text-xs text-gray-400 font-normal">(optional)</span></label>
                 <input
-                  required type="number" min="1" step="1"
+                  type="number" min="1" step="1"
                   value={form.chicken_count} onChange={set('chicken_count')}
                   placeholder="e.g. 500" className={inputCls}
                 />

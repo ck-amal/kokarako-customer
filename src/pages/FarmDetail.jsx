@@ -477,9 +477,10 @@ function SaleModal({ activeBatch, vendors, onClose, onSaved }) {
   async function handleSubmit(e) {
     e.preventDefault()
     setError('')
-    const count = parseInt(form.chicken_count)
-    if (!count || count <= 0) { setError('Enter number of chickens'); return }
-    if (count > available) {
+    const hasCount = form.chicken_count.trim() !== ''
+    const count    = hasCount ? parseInt(form.chicken_count) : null
+    if (hasCount && (!count || count <= 0)) { setError('Enter a valid number of chickens, or leave it blank'); return }
+    if (count != null && count > available) {
       setError(`Only ${available.toLocaleString('en-IN')} birds available (${batchLive.toLocaleString('en-IN')} live − ${alreadySold.toLocaleString('en-IN')} already sold)`)
       return
     }
@@ -537,8 +538,8 @@ function SaleModal({ activeBatch, vendors, onClose, onSaved }) {
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">No. of Chickens *</label>
-              <input required type="number" min="1" step="1" value={form.chicken_count} onChange={set('chicken_count')}
+              <label className="block text-sm font-medium text-gray-700 mb-1">No. of Chickens <span className="text-xs text-gray-400 font-normal">(optional)</span></label>
+              <input type="number" min="1" step="1" value={form.chicken_count} onChange={set('chicken_count')}
                 placeholder="e.g. 500"
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
               <p className={`text-xs mt-1 font-medium ${entered > available ? 'text-red-600' : 'text-gray-400'}`}>

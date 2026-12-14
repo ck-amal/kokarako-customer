@@ -909,6 +909,31 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
       }
     }
 
+    // Step 1.5: Backfill chicken counts left blank at sale time, split across
+    // those sales by weight ratio so the batch's birds fully reconcile.
+    if (!isAlreadySold) {
+      const liveSales   = sales.filter(r => r.status !== 'rejected')
+      const toAccount   = Math.max(0, Number(batch.chick_count || 0) - Number(batch.mortality_count || 0))
+      const entered     = liveSales.reduce((s, r) => s + Number(r.chicken_count || 0), 0)
+      const unspecified = liveSales.filter(r => r.chicken_count == null)
+      const missing     = toAccount - entered
+      if (missing > 0 && unspecified.length > 0) {
+        const sumKg = unspecified.reduce((s, r) => s + Number(r.kg_sold || 0), 0)
+        if (sumKg > 0) {
+          let allocated = 0
+          const updates = unspecified.map((r, i) => {
+            const isLast = i === unspecified.length - 1
+            const count  = isLast ? missing - allocated : Math.round(missing * (Number(r.kg_sold || 0) / sumKg))
+            allocated += count
+            return { id: r.id, chicken_count: Math.max(0, count) }
+          })
+          await Promise.all(updates.map(u =>
+            supabase.from('sales').update({ chicken_count: u.chicken_count }).eq('id', u.id)
+          ))
+        }
+      }
+    }
+
     // Step 2: Calculate FCR
     const { data: feedDists } = await supabase
       .from('distributions')
@@ -974,14 +999,15 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
 
   async function handleSale(e) {
     e.preventDefault()
-    const count = parseInt(saleForm.chicken_count)
-    if (!count || count <= 0) { setActionError('Enter number of chickens'); return }
+    const hasCount = saleForm.chicken_count.trim() !== ''
+    const count    = hasCount ? parseInt(saleForm.chicken_count) : null
+    if (hasCount && (!count || count <= 0)) { setActionError('Enter a valid number of chickens, or leave it blank'); return }
     const live      = Math.max(0, Number(batch.chick_count || 0) - Number(batch.mortality_count || 0))
     const soldSoFar = sales
       .filter(r => r.status !== 'rejected' && (!editingSale || r.id !== editingSale.id))
       .reduce((s, r) => s + Number(r.chicken_count || 0), 0)
     const available = Math.max(0, live - soldSoFar)
-    if (count > available) {
+    if (count != null && count > available) {
       setActionError(`Only ${available.toLocaleString('en-IN')} birds available (${live.toLocaleString('en-IN')} live − ${soldSoFar.toLocaleString('en-IN')} already sold)`)
       return
     }
@@ -2457,8 +2483,8 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
             </div>
             <div className="grid grid-cols-3 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('batches.chickensNo')} *</label>
-                <input required type="number" min="1" step="1" value={saleForm.chicken_count}
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('batches.chickensNo')} <span className="text-xs text-gray-400 font-normal">({t('common.optional')})</span></label>
+                <input type="number" min="1" step="1" value={saleForm.chicken_count}
                   onChange={e => setSaleForm(p => ({ ...p, chicken_count: e.target.value }))}
                   placeholder="e.g. 500"
                   className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
