@@ -1091,7 +1091,8 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   const alive         = Number(batch.chick_count || 0) - Number(batch.mortality_count || 0)
 
   // Financial
-  const revenue   = sales.filter(r => r.status === 'confirmed').reduce((s, r) => s + Number((r.final_amount ?? r.total_amount) || 0), 0)
+  const revenue      = sales.filter(r => r.status === 'confirmed').reduce((s, r) => s + Number((r.final_amount ?? r.total_amount) || 0), 0)
+  const totalKgSold  = sales.filter(r => r.status === 'confirmed').reduce((s, r) => s + Number(r.kg_sold || 0), 0)
 
   // Return credits keyed by distribution_id for per-row net display
   const returnCostByDist = {}
@@ -1939,7 +1940,9 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
               </tbody>
               <tfoot>
                 <tr style={{ borderTop: '2px solid var(--border)', backgroundColor: 'var(--surface-2)' }}>
-                  <td colSpan={4} className="px-5 py-3 text-sm font-semibold text-right" style={{ color: 'var(--text-muted)' }}>{t('batches.totalRevenue')}</td>
+                  <td colSpan={2} className="px-5 py-3 text-sm font-semibold text-right" style={{ color: 'var(--text-muted)' }}>{t('common.total')}</td>
+                  <td className="px-5 py-3 text-right font-extrabold" style={{ color: 'var(--text)' }}>{totalKgSold.toLocaleString('en-IN')}</td>
+                  <td></td>
                   <td className="px-5 py-3 text-right font-extrabold" style={{ color: '#15803d' }}>{formatCurrency(revenue)}</td>
                   <td colSpan={2}></td>
                 </tr>
