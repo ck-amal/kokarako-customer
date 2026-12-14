@@ -193,7 +193,7 @@ export function ChickenSaleModal({ batches, vendors, onClose, onSaved, sale = nu
 
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">No. of Chickens <span className="text-xs text-gray-400 font-normal">(optional)</span></label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">No. of Chickens</label>
                 <input
                   type="number" min="1" step="1"
                   value={form.chicken_count} onChange={set('chicken_count')}

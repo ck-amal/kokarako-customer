@@ -736,6 +736,16 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
       return
     }
     if (newStatus === 'sold') {
+      const liveSales = sales.filter(s => s.status !== 'rejected')
+      if (liveSales.length === 0) {
+        setActionError('Cannot mark as sold — record at least one sale first.')
+        return
+      }
+      const unconfirmed = liveSales.filter(s => s.status !== 'confirmed')
+      if (unconfirmed.length > 0) {
+        setActionError(`Cannot mark as sold — ${unconfirmed.length} sale${unconfirmed.length > 1 ? 's are' : ' is'} still pending confirmation. Confirm all sales first.`)
+        return
+      }
       handleMarkAsSold()
       return
     }
@@ -2483,7 +2493,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
             </div>
             <div className="grid grid-cols-3 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('batches.chickensNo')} <span className="text-xs text-gray-400 font-normal">({t('common.optional')})</span></label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('batches.chickensNo')}</label>
                 <input type="number" min="1" step="1" value={saleForm.chicken_count}
                   onChange={e => setSaleForm(p => ({ ...p, chicken_count: e.target.value }))}
                   placeholder="e.g. 500"
@@ -2677,10 +2687,10 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
               {t('batches.noLeftoverStock')}
             </button>
             <button
-              onClick={() => { setPostCloseModal(false); navigate(`/farms/${farmId}`) }}
+              onClick={() => setPostCloseModal(false)}
               className="flex-1 rounded-lg bg-orange-500 hover:bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition"
             >
-              {t('batches.goToFarmPage')}
+              {t('batches.hasLeftoverStock')}
             </button>
           </div>
         </div>
