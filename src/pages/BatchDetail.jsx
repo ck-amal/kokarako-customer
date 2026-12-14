@@ -743,7 +743,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
         setSoldValidationError(`${unconfirmed.length} sale${unconfirmed.length > 1 ? 's are' : ' is'} still pending confirmation. Confirm all sales before marking this batch as sold.`)
         return
       }
-      handleMarkAsSold()
+      setPostCloseModal(true)
       return
     }
     if (newStatus !== 'active' && sales.length === 0) {
@@ -990,8 +990,6 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
 
     setCloseBatchLoading(false)
     refresh()
-    // Prompt user to return any leftover stock
-    setPostCloseModal(true)
   }
 
   async function handleMarkStatus() {
@@ -2698,7 +2696,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
           </div>
           <div className="flex gap-3">
             <button
-              onClick={() => setPostCloseModal(false)}
+              onClick={() => { setPostCloseModal(false); handleMarkAsSold() }}
               className="flex-1 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 transition"
             >
               {t('batches.noLeftoverStock')}
