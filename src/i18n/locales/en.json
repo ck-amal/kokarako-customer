@@ -385,7 +385,7 @@
     "noSalesYet": "No sales recorded yet.",
     "noChickensMsg": "Start a batch for this farm first, then record sales.",
     "totalRevenueFoot": "Total Revenue",
-    "chickensNo": "No. of Chickens *",
+    "chickensNo": "No. of Chickens",
     "kgSoldLabel": "Kg Sold *",
     "pricePerKgLabel": "Price / kg (₹) *",
     "totalAmountLabel": "Total Amount",

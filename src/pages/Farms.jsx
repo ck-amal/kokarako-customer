@@ -542,7 +542,7 @@ export default function Farms() {
         map[b.farm_id].activeBatchCount++
         const alive    = Number(b.chick_count || 0) - Number(b.mortality_count || 0)
         map[b.farm_id].liveChicks += Math.max(0, alive)
-        const daysLeft = 45 - daysElapsed(b.start_date)
+        const daysLeft = 40 - daysElapsed(b.start_date)
         map[b.farm_id].nextHarvestDays = Math.min(map[b.farm_id].nextHarvestDays, daysLeft)
       }
     }

@@ -7,7 +7,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useOnboarding } from '../contexts/OnboardingContext'
 import NewBatchModal from '../components/NewBatchModal'
 
-const GROW_OUT_DAYS = 45
+const GROW_OUT_DAYS = 40
 
 function daysElapsed(startDate) {
   const start = new Date(startDate + 'T00:00:00')
@@ -18,7 +18,7 @@ function urgency(status, startDate) {
   if (status !== 'active') return 'inactive'
   const e = daysElapsed(startDate)
   if (e > GROW_OUT_DAYS) return 'overdue'
-  if (e >= 40)           return 'approaching'
+  if (e >= 35)           return 'approaching'
   return 'ok'
 }
 
