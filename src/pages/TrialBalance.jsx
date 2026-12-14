@@ -13,6 +13,23 @@ function fyRange() {
   return { start: `${yr}-04-01`, end: now.toISOString().slice(0, 10), label: `FY : ${String(yr).slice(-2)}-${String(yr + 1).slice(-2)}` }
 }
 
+// Supabase/PostgREST caps a single request at 1000 rows and truncates silently — no error,
+// just fewer rows than actually exist. Any transactional table here can cross that threshold
+// as the business grows, so fetch every page instead of trusting a single request.
+async function fetchAll(builder) {
+  const pageSize = 1000
+  let all = []
+  let from = 0
+  while (true) {
+    const { data, error } = await builder.range(from, from + pageSize - 1)
+    if (error) return { data: null, error }
+    all = all.concat(data || [])
+    if (!data || data.length < pageSize) break
+    from += pageSize
+  }
+  return { data: all, error: null }
+}
+
 // ─── Print styles injected once ──────────────────────────────────────────────
 const PRINT_STYLE = `
 @media print {
@@ -69,29 +86,29 @@ export default function TrialBalance() {
       { data: fe }, { data: fer }, { data: ex },
       { data: soldB },
     ] = await Promise.all([
-      supabase.from('sales').select('total_amount, final_amount').eq('organization_id', oid).eq('status', 'confirmed').eq('sale_type', 'chicken').gte('date', start).lte('date', end),
-      supabase.from('sales').select('total_amount, final_amount, item_quantity, purchase_cost_per_unit').eq('organization_id', oid).eq('status', 'confirmed').eq('sale_type', 'goods').gte('date', start).lte('date', end),
-      supabase.from('farm_expenses').select('farm_id, item_type, total_cost').eq('organization_id', oid).gte('date', start).lte('date', end),
-      supabase.from('farm_expense_returns').select('farm_id, item_type, total_cost').eq('organization_id', oid).gte('date', start).lte('date', end),
-      supabase.from('expenses').select('category, amount, batch_id').eq('organization_id', oid).gte('date', start).lte('date', end),
-      supabase.from('batches').select('id').eq('organization_id', oid).eq('status', 'sold').gte('sold_at', start).lte('sold_at', end),
+      fetchAll(supabase.from('sales').select('total_amount, final_amount').eq('organization_id', oid).eq('status', 'confirmed').eq('sale_type', 'chicken').gte('date', start).lte('date', end).order('id')),
+      fetchAll(supabase.from('sales').select('total_amount, final_amount, item_quantity, purchase_cost_per_unit').eq('organization_id', oid).eq('status', 'confirmed').eq('sale_type', 'goods').gte('date', start).lte('date', end).order('id')),
+      fetchAll(supabase.from('farm_expenses').select('farm_id, item_type, total_cost').eq('organization_id', oid).gte('date', start).lte('date', end).order('id')),
+      fetchAll(supabase.from('farm_expense_returns').select('farm_id, item_type, total_cost').eq('organization_id', oid).gte('date', start).lte('date', end).order('id')),
+      fetchAll(supabase.from('expenses').select('category, amount, batch_id').eq('organization_id', oid).gte('date', start).lte('date', end).order('id')),
+      fetchAll(supabase.from('batches').select('id').eq('organization_id', oid).eq('status', 'sold').gte('sold_at', start).lte('sold_at', end).order('id')),
     ])
 
     // Chick purchases for batches started in period
-    const { data: stB } = await supabase.from('batches').select('id, farm_id').eq('organization_id', oid).gte('start_date', start).lte('start_date', end)
+    const { data: stB } = await fetchAll(supabase.from('batches').select('id, farm_id').eq('organization_id', oid).gte('start_date', start).lte('start_date', end).order('id'))
     const bfMap = Object.fromEntries((stB || []).map(b => [b.id, b.farm_id]))
 
     // Resolve farm for any batch-tagged expense whose batch didn't start within this FY
     // period (e.g. an older/still-active batch) — bfMap above only covers batches started in-period.
     const expBatchIds = [...new Set((ex || []).filter(e => e.batch_id && !(e.batch_id in bfMap)).map(e => e.batch_id))]
     if (expBatchIds.length > 0) {
-      const { data: extraBatches } = await supabase.from('batches').select('id, farm_id').in('id', expBatchIds)
+      const { data: extraBatches } = await fetchAll(supabase.from('batches').select('id, farm_id').in('id', expBatchIds).order('id'))
       for (const b of (extraBatches || [])) bfMap[b.id] = b.farm_id
     }
 
     let cpData = []
     if ((stB || []).length > 0) {
-      const { data } = await supabase.from('batch_chick_purchases').select('batch_id, quantity, price_per_chick, ancillary_per_chick, total_cost').eq('organization_id', oid).in('batch_id', stB.map(b => b.id))
+      const { data } = await fetchAll(supabase.from('batch_chick_purchases').select('batch_id, quantity, price_per_chick, ancillary_per_chick, total_cost').eq('organization_id', oid).in('batch_id', stB.map(b => b.id)).order('id'))
       cpData = data || []
     }
 
@@ -99,7 +116,7 @@ export default function TrialBalance() {
     let gfl = []
     const soldIds = (soldB || []).map(b => b.id)
     if (soldIds.length > 0) {
-      const { data } = await supabase.from('growing_fee_ledger').select('total_fee').eq('organization_id', oid).in('batch_id', soldIds)
+      const { data } = await fetchAll(supabase.from('growing_fee_ledger').select('total_fee').eq('organization_id', oid).in('batch_id', soldIds).order('id'))
       gfl = data || []
     }
 
@@ -112,17 +129,17 @@ export default function TrialBalance() {
       { data: stockBalances }, { data: stk },
     ] = await Promise.all([
       supabase.from('contacts').select('id, name').eq('organization_id', oid).eq('is_vendor', true).order('name'),
-      supabase.from('sales').select('vendor_id, total_amount, final_amount').eq('organization_id', oid).eq('status', 'confirmed').lte('date', end),
-      supabase.from('cash_collection').select('vendor_id, amount_paid').eq('organization_id', oid).lte('date', end),
+      fetchAll(supabase.from('sales').select('vendor_id, total_amount, final_amount').eq('organization_id', oid).eq('status', 'confirmed').lte('date', end).order('id')),
+      fetchAll(supabase.from('cash_collection').select('vendor_id, amount_paid').eq('organization_id', oid).lte('date', end).order('id')),
       supabase.from('contacts').select('id, name, opening_balance').eq('organization_id', oid).eq('is_supplier', true).order('name'),
-      supabase.from('procurement').select('id, supplier_id, cost, is_return, item_name, quantity, cost_per_unit').eq('organization_id', oid).lte('date', end),
-      supabase.from('supplier_payments').select('supplier_id, amount').eq('organization_id', oid).lte('payment_date', end),
+      fetchAll(supabase.from('procurement').select('id, supplier_id, cost, is_return, item_name, quantity, cost_per_unit').eq('organization_id', oid).lte('date', end).order('id')),
+      fetchAll(supabase.from('supplier_payments').select('supplier_id, amount').eq('organization_id', oid).lte('payment_date', end).order('id')),
       supabase.from('accounts').select('id, name, type, opening_balance').eq('organization_id', oid).eq('is_active', true).order('name'),
-      supabase.from('transactions').select('account_id, transaction_type, amount').eq('organization_id', oid).lte('transaction_date', end),
+      fetchAll(supabase.from('transactions').select('account_id, transaction_type, amount').eq('organization_id', oid).lte('transaction_date', end).order('id')),
       supabase.from('farms').select('id, name').eq('organization_id', oid).order('name'),
-      supabase.from('growing_fee_ledger').select('farm_id, total_fee').eq('organization_id', oid).lte('created_at', end + 'T23:59:59Z'),
-      supabase.from('growing_fee_advances').select('farm_id, amount').eq('organization_id', oid).lte('payment_date', end),
-      supabase.from('growing_fee_payments').select('farm_id, amount').eq('organization_id', oid).lte('payment_date', end),
+      fetchAll(supabase.from('growing_fee_ledger').select('farm_id, total_fee').eq('organization_id', oid).lte('created_at', end + 'T23:59:59Z').order('id')),
+      fetchAll(supabase.from('growing_fee_advances').select('farm_id, amount').eq('organization_id', oid).lte('payment_date', end).order('id')),
+      fetchAll(supabase.from('growing_fee_payments').select('farm_id, amount').eq('organization_id', oid).lte('payment_date', end).order('id')),
       // True stock balance comes from the ledger (same source as the Stock page) — the
       // `stock.quantity` column is only a cache and can drift from the real balance.
       supabase.rpc('get_stock_balances', { p_organization_id: oid }),
@@ -131,7 +148,7 @@ export default function TrialBalance() {
 
     // Expenses charged to a supplier as a liability — cumulative to `end`, same scope as
     // allProcurement/allSupPayments below (supplier balance is a balance-sheet figure, not FY-period).
-    const { data: supExp } = await supabase.from('expenses').select('supplier_id, amount').eq('organization_id', oid).not('supplier_id', 'is', null).lte('date', end)
+    const { data: supExp } = await fetchAll(supabase.from('expenses').select('supplier_id, amount').eq('organization_id', oid).not('supplier_id', 'is', null).lte('date', end).order('id'))
     setSupplierExpenses(supExp || [])
 
     setChickenSales(cs || [])
@@ -422,10 +439,6 @@ export default function TrialBalance() {
             </div>
             <p className="text-lg font-bold text-gray-800 mt-3">
               Trial Balance: {new Date(fromDate).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })} — {new Date(asOf).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })}
-            </p>
-            {/* TEMP DEBUG — remove once the Farm Expenses shortfall is diagnosed */}
-            <p className="text-xs text-red-500 font-mono mt-1">
-              DEBUG: chickPurch rows={chickPurch.length}, chickPurch total=₹{chickPurch.reduce((s, r) => s + Number(r.total_cost || 0), 0).toLocaleString('en-IN')}, batchFarmMap keys={Object.keys(batchFarmMap).length}, farmExp rows={farmExp.length}, farmExp total=₹{farmExp.reduce((s, r) => s + Number(r.total_cost || 0), 0).toLocaleString('en-IN')}
             </p>
           </div>
 
