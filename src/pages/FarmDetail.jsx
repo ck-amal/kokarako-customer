@@ -1031,7 +1031,6 @@ export default function FarmDetail() {
   const [farmExpenseReturns,   setFarmExpenseReturns]  = useState([])
   const [generalExpenses,      setGeneralExpenses]     = useState([])
   const [allChickProcurement,  setAllChickProcurement] = useState([])
-  const [stock,                setStock]               = useState([])
   const [vendors,              setVendors]             = useState([])
   const [cashCollection,       setCashCollection]      = useState([])
   const [growingFeeLedger,     setGrowingFeeLedger]    = useState([])
@@ -1085,7 +1084,6 @@ export default function FarmDetail() {
     // Phase 2: everything else in parallel
     const [
       { data: distData },
-      { data: stockData },
       { data: vendorData },
       { data: chickProcData },
       { data: farmExpData },
@@ -1095,7 +1093,6 @@ export default function FarmDetail() {
       genExpResult,
     ] = await Promise.all([
       supabase.from('distributions').select('*, procurement:procurement_id(id, invoice_number, date), batches(start_date), created_by_name, created_at, updated_by_name, updated_at').eq('farm_id', id).eq('organization_id', organization?.id).order('date', { ascending: true }),
-      supabase.from('stock').select('id, item_name, quantity, unit').eq('organization_id', organization?.id).gt('quantity', 0).order('item_name'),
       supabase.from('contacts').select('id, name').eq('is_vendor', true).eq('organization_id', organization?.id).order('name'),
       batchIds.length
         ? supabase.from('batch_chick_purchases').select('id, batch_id, quantity, price_per_chick, ancillary_per_chick, total_cost, procurement_id, procurement:procurement_id(id, invoice_number, date)').in('batch_id', batchIds).eq('organization_id', organization?.id).order('created_at')
@@ -1112,7 +1109,6 @@ export default function FarmDetail() {
     ])
 
     setDistributions(distData || [])
-    setStock(stockData || [])
     setVendors(vendorData || [])
     setAllChickProcurement(chickProcData || [])
     setFarmExpenses(farmExpData || [])

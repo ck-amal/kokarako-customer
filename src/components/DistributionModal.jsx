@@ -106,8 +106,20 @@ export default function DistributionModal({ farmId, initialBatchId, onClose, onS
   useEffect(() => {
     if (!organization?.id) return
 
-    supabase.from('stock').select('*').eq('organization_id', organization.id)
-      .then(({ data }) => setStock(data || []))
+    // Available quantity must come from the ledger (stock_ledger via get_stock_balances),
+    // not the stock.quantity cache — that cache can drift from the real balance and would
+    // otherwise let a distribution be recorded against stock that no longer exists.
+    Promise.all([
+      supabase.from('stock').select('*').eq('organization_id', organization.id),
+      supabase.rpc('get_stock_balances', { p_organization_id: organization.id }),
+    ]).then(([{ data: stockRows }, { data: balances }]) => {
+      const balanceMap = {}
+      for (const b of (balances || [])) balanceMap[b.item_name.toLowerCase().trim()] = Number(b.balance || 0)
+      setStock((stockRows || []).map(s => ({
+        ...s,
+        quantity: balanceMap[s.item_name.toLowerCase().trim()] ?? 0,
+      })))
+    })
 
     supabase.from('batches')
       .select('id, start_date, chick_count')

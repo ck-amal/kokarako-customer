@@ -356,6 +356,7 @@ export default function Dashboard() {
         { data: accounts },
         { data: transactions },
         { data: stockItems },
+        { data: stockBalances },
         { data: soldFCRBatches },
         { data: gfLedger },
         { data: farms },
@@ -434,11 +435,15 @@ export default function Dashboard() {
           .select('account_id, transaction_type, amount')
           .eq('organization_id', organization?.id),
 
-        // Stock (for stock value)
+        // Stock (for stock value) — avg_cost comes from here, but the quantity used for
+        // valuation comes from the ledger below (stock.quantity is only a cache and can drift)
         supabase
           .from('stock')
-          .select('quantity, avg_cost')
+          .select('item_name, avg_cost')
           .eq('organization_id', organization?.id),
+
+        // Real stock balances from the ledger (same source as the Stock page)
+        supabase.rpc('get_stock_balances', { p_organization_id: organization?.id }),
 
         // Batches sold this month with FCR
         supabase
@@ -500,7 +505,12 @@ export default function Dashboard() {
         const t = txByAccount[a.id] || { in: 0, out: 0 }
         return s + Number(a.opening_balance) + t.in - t.out
       }, 0))
-      const stockValue = roundCurrency((stockItems || []).reduce((s, i) => s + roundCurrency(Number(i.quantity || 0) * Number(i.avg_cost || 0)), 0))
+      const avgCostMap = {}
+      for (const i of (stockItems || [])) avgCostMap[i.item_name.toLowerCase().trim()] = Number(i.avg_cost || 0)
+      const stockValue = roundCurrency((stockBalances || []).reduce((s, b) => {
+        const avgCost = avgCostMap[b.item_name.toLowerCase().trim()] || 0
+        return s + roundCurrency(Math.max(0, Number(b.balance || 0)) * avgCost)
+      }, 0))
       const fixedAssetsTotal = roundCurrency((fixedAssetRows || []).reduce((s, r) => s + Number(r.purchase_value || 0), 0))
       const totalAssets = roundCurrency(cashAndBank + totalOutstanding + stockValue + fixedAssetsTotal)
       const growingFeePayable = roundCurrency((gfLedger || []).reduce((s, r) => s + Number(r.balance_due), 0))
