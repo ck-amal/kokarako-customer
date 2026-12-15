@@ -89,7 +89,10 @@ export default function TrialBalance() {
       fetchAll(supabase.from('sales').select('total_amount, final_amount').eq('organization_id', oid).eq('status', 'confirmed').eq('sale_type', 'chicken').gte('date', start).lte('date', end).order('id')),
       fetchAll(supabase.from('sales').select('total_amount, final_amount, item_quantity, purchase_cost_per_unit').eq('organization_id', oid).eq('status', 'confirmed').eq('sale_type', 'goods').gte('date', start).lte('date', end).order('id')),
       fetchAll(supabase.from('farm_expenses').select('farm_id, item_type, total_cost').eq('organization_id', oid).gte('date', start).lte('date', end).order('id')),
-      fetchAll(supabase.from('farm_expense_returns').select('farm_id, item_type, total_cost').eq('organization_id', oid).gte('date', start).lte('date', end).order('id')),
+      // handling_charges is included because a return's credit amount sometimes lands there
+      // instead of total_cost (an app-side save bug) — summing both is correct either way,
+      // since a row never has a real value in both at once.
+      fetchAll(supabase.from('farm_expense_returns').select('farm_id, item_type, total_cost, handling_charges').eq('organization_id', oid).gte('date', start).lte('date', end).order('id')),
       fetchAll(supabase.from('expenses').select('category, amount, batch_id').eq('organization_id', oid).gte('date', start).lte('date', end).order('id')),
       fetchAll(supabase.from('batches').select('id').eq('organization_id', oid).eq('status', 'sold').gte('sold_at', start).lte('sold_at', end).order('id')),
     ])
@@ -192,19 +195,19 @@ export default function TrialBalance() {
 
   const feedCostAmt = useMemo(() => {
     const g = farmExp.filter(r => r.item_type?.toLowerCase().includes('feed')).reduce((s, r) => s + Number(r.total_cost), 0)
-    const c = farmExpRet.filter(r => r.item_type?.toLowerCase().includes('feed')).reduce((s, r) => s + Number(r.total_cost), 0)
+    const c = farmExpRet.filter(r => r.item_type?.toLowerCase().includes('feed')).reduce((s, r) => s + Number(r.total_cost) + Number(r.handling_charges || 0), 0)
     return Math.max(0, g - c)
   }, [farmExp, farmExpRet])
 
   const medCostAmt = useMemo(() => {
     const g = farmExp.filter(r => r.item_type?.toLowerCase().includes('medicine')).reduce((s, r) => s + Number(r.total_cost), 0)
-    const c = farmExpRet.filter(r => r.item_type?.toLowerCase().includes('medicine')).reduce((s, r) => s + Number(r.total_cost), 0)
+    const c = farmExpRet.filter(r => r.item_type?.toLowerCase().includes('medicine')).reduce((s, r) => s + Number(r.total_cost) + Number(r.handling_charges || 0), 0)
     return Math.max(0, g - c)
   }, [farmExp, farmExpRet])
 
   const otherFarmAmt = useMemo(() => {
     const g = farmExp.filter(r => !r.item_type?.toLowerCase().includes('feed') && !r.item_type?.toLowerCase().includes('medicine')).reduce((s, r) => s + Number(r.total_cost), 0)
-    const c = farmExpRet.filter(r => !r.item_type?.toLowerCase().includes('feed') && !r.item_type?.toLowerCase().includes('medicine')).reduce((s, r) => s + Number(r.total_cost), 0)
+    const c = farmExpRet.filter(r => !r.item_type?.toLowerCase().includes('feed') && !r.item_type?.toLowerCase().includes('medicine')).reduce((s, r) => s + Number(r.total_cost) + Number(r.handling_charges || 0), 0)
     return Math.max(0, g - c)
   }, [farmExp, farmExpRet])
 
@@ -282,7 +285,7 @@ export default function TrialBalance() {
     }
     for (const r of farmExpRet) {
       if (!r.farm_id) continue
-      expMap[r.farm_id] = (expMap[r.farm_id] || 0) - Number(r.total_cost || 0)
+      expMap[r.farm_id] = (expMap[r.farm_id] || 0) - Number(r.total_cost || 0) - Number(r.handling_charges || 0)
     }
     // Add chick purchase cost per farm
     for (const r of chickPurch) {
