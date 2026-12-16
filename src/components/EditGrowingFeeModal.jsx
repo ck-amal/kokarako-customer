@@ -113,9 +113,20 @@ export default function EditGrowingFeeModal({ entry, onClose, onSaved }) {
 
           {/* Base fee */}
           <div>
-            <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-              Base Growing Fee (₹)
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-semibold text-gray-600">
+                Base Growing Fee (₹)
+              </label>
+              {Number.isFinite(baseNum) && baseNum > 0 && !Number.isInteger(baseNum) && (
+                <button
+                  type="button"
+                  onClick={() => setBaseFee(String(Math.round(baseNum)))}
+                  className="text-xs font-semibold text-orange-600 hover:text-orange-700"
+                >
+                  Round off to ₹{Math.round(baseNum).toLocaleString('en-IN')}
+                </button>
+              )}
+            </div>
             <input
               type="number"
               min="0"
