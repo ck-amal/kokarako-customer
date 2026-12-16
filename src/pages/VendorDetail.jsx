@@ -365,6 +365,7 @@ export default function VendorDetail() {
   const openingBalance   = Number(vendor?.opening_balance || 0)
   const outstanding      = openingBalance + totalSales + totalCredits - totalCollected
   const netBalance       = vendor?.is_supplier && supplierSide != null ? outstanding - supplierSide : null
+  const displayBalance   = netBalance != null ? netBalance : outstanding
 
   if (loading) {
     return (
@@ -416,40 +417,21 @@ export default function VendorDetail() {
             </button>
           )}
           <span className={`inline-flex items-center rounded-full px-4 py-1.5 text-base font-bold ${
-            outstanding < 0 ? 'bg-blue-100 text-blue-700'
-            : outstanding > 0 ? 'bg-amber-100 text-amber-700'
+            displayBalance < 0 ? 'bg-blue-100 text-blue-700'
+            : displayBalance > 0 ? 'bg-amber-100 text-amber-700'
             : 'bg-green-100 text-green-700'
           }`}>
-            {outstanding < 0
-              ? `Credit ${formatCurrency(Math.abs(outstanding))}`
-              : outstanding > 0
-              ? `${formatCurrency(outstanding)} due`
+            {displayBalance < 0
+              ? `Credit ${formatCurrency(Math.abs(displayBalance))}`
+              : displayBalance > 0
+              ? `${formatCurrency(displayBalance)} due`
               : '✓ All cleared'}
           </span>
         </div>
       </div>
 
-      {/* Also-a-supplier cross-reference */}
-      {vendor.is_supplier && (
-        <div className="mb-6 rounded-2xl border border-purple-100 bg-purple-50 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-purple-800">
-            This contact is also a <button onClick={() => navigate(`/suppliers/${vendor.id}`)} className="font-semibold underline">Supplier</button> —
-            {' '}{supplierSide == null ? 'loading…' : supplierSide > 0
-              ? <>you separately owe them <strong>{formatCurrency(supplierSide)}</strong></>
-              : supplierSide < 0
-              ? <>they have a <strong>{formatCurrency(Math.abs(supplierSide))}</strong> credit with you there</>
-              : <>that account is settled</>}
-          </p>
-          {netBalance != null && (
-            <p className="text-sm font-bold text-purple-900">
-              Net: {netBalance === 0 ? 'Settled' : netBalance > 0 ? `They owe you ${formatCurrency(netBalance)}` : `You owe them ${formatCurrency(Math.abs(netBalance))}`}
-            </p>
-          )}
-        </div>
-      )}
-
       {/* Summary row */}
-      <div className="grid grid-cols-3 gap-4 mb-6">
+      <div className={`grid gap-4 mb-6 ${vendor.is_supplier ? 'grid-cols-4' : 'grid-cols-3'}`}>
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm px-4 py-3">
           <p className="text-xs text-gray-500 uppercase tracking-wide font-medium">Total Sales</p>
           <p className="text-xl font-bold text-gray-800 mt-1">{formatCurrency(totalSales)}</p>
@@ -461,17 +443,32 @@ export default function VendorDetail() {
           <p className="text-xs text-gray-500 uppercase tracking-wide font-medium">Total Collected</p>
           <p className="text-xl font-bold text-green-600 mt-1">{formatCurrency(totalCollected)}</p>
         </div>
+        {vendor.is_supplier && (
+          <button
+            onClick={() => navigate(`/suppliers/${vendor.id}`)}
+            className="text-left bg-white rounded-2xl border border-purple-100 shadow-sm px-4 py-3 hover:bg-purple-50/50 transition"
+          >
+            <p className="text-xs text-purple-500 uppercase tracking-wide font-medium">Procurement (also a Supplier)</p>
+            <p className="text-xl font-bold text-purple-700 mt-1">
+              {supplierSide == null ? '…' : formatCurrency(Math.abs(supplierSide))}
+            </p>
+            <p className="text-xs text-gray-400 mt-0.5">{supplierSide > 0 ? 'you owe them' : supplierSide < 0 ? 'credit with you' : 'settled'}</p>
+          </button>
+        )}
         <div className={`bg-white rounded-2xl border shadow-sm px-4 py-3 ${
-          outstanding > 0 ? 'border-amber-200' : outstanding < 0 ? 'border-blue-200' : 'border-gray-100'
+          displayBalance > 0 ? 'border-amber-200' : displayBalance < 0 ? 'border-blue-200' : 'border-gray-100'
         }`}>
           <p className="text-xs text-gray-500 uppercase tracking-wide font-medium">
-            {outstanding < 0 ? 'Credit Balance' : 'Balance Due'}
+            {vendor.is_supplier ? (displayBalance < 0 ? 'Net Credit' : 'Net Balance Due') : (displayBalance < 0 ? 'Credit Balance' : 'Balance Due')}
           </p>
           <p className={`text-xl font-bold mt-1 ${
-            outstanding > 0 ? 'text-amber-600' : outstanding < 0 ? 'text-blue-600' : 'text-green-600'
+            displayBalance > 0 ? 'text-amber-600' : displayBalance < 0 ? 'text-blue-600' : 'text-green-600'
           }`}>
-            {formatCurrency(Math.abs(outstanding))}
+            {formatCurrency(Math.abs(displayBalance))}
           </p>
+          {vendor.is_supplier && (
+            <p className="text-xs text-gray-400 mt-0.5">sales − procurement</p>
+          )}
         </div>
       </div>
 
