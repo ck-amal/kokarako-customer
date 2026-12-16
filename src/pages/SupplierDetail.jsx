@@ -530,6 +530,7 @@ export default function SupplierDetail() {
   const [activeTab,       setActiveTab]       = useState('Purchases')
   const [payModal,        setPayModal]        = useState(false)
   const [returningGroup,  setReturningGroup]  = useState(null)
+  const [vendorSide,      setVendorSide]      = useState(null) // outstanding as a vendor, when this contact is also one
 
   async function fetchAll() {
     setLoading(true)
@@ -543,6 +544,23 @@ export default function SupplierDetail() {
     setProcurements(procs || [])
     setPayments(pays || [])
     setExpenseLiabilities(supExp || [])
+
+    // Same contact can also be a vendor — pull that side's balance too, using the
+    // same formula VendorDetail.jsx uses, so the two pages never disagree.
+    if (sup?.is_vendor) {
+      const [{ data: s }, { data: cc }] = await Promise.all([
+        supabase.from('sales').select('total_amount, final_amount, status').eq('organization_id', organization.id).eq('vendor_id', id),
+        supabase.from('cash_collection').select('amount_paid, status, entry_type').eq('organization_id', organization.id).eq('vendor_id', id),
+      ])
+      const totalSales     = (s || []).filter(r => r.status === 'confirmed').reduce((sum, r) => sum + Number(r.total_amount || r.final_amount || 0), 0)
+      const totalCollected = (cc || []).filter(c => c.status === 'verified' && c.entry_type !== 'credit').reduce((sum, c) => sum + Number(c.amount_paid), 0)
+      const totalCredits   = (cc || []).filter(c => c.status === 'verified' && c.entry_type === 'credit').reduce((sum, c) => sum + Number(c.amount_paid), 0)
+      const openingBalance = Number(sup.opening_balance || 0)
+      setVendorSide(openingBalance + totalSales + totalCredits - totalCollected)
+    } else {
+      setVendorSide(null)
+    }
+
     setLoading(false)
   }
 
@@ -557,6 +575,7 @@ export default function SupplierDetail() {
   const totalExpenseLiability = expenseLiabilities.reduce((s, e) => s + Number(e.amount || 0), 0)
   const openingBalance = Number(supplier?.opening_balance || 0)
   const outstanding    = openingBalance + totalPurchased - totalReturned - totalPaid + totalExpenseLiability
+  const netBalance     = supplier?.is_vendor && vendorSide != null ? vendorSide - outstanding : null
 
   if (loading) {
     return (
@@ -617,6 +636,25 @@ export default function SupplierDetail() {
           )}
         </div>
       </div>
+
+      {/* Also-a-vendor cross-reference */}
+      {supplier.is_vendor && (
+        <div className="mb-6 rounded-2xl border border-purple-100 bg-purple-50 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-purple-800">
+            This contact is also a <button onClick={() => navigate(`/vendors/${supplier.id}`)} className="font-semibold underline">Vendor</button> —
+            {' '}{vendorSide == null ? 'loading…' : vendorSide > 0
+              ? <>they separately owe you <strong>{formatCurrency(vendorSide)}</strong></>
+              : vendorSide < 0
+              ? <>you have a <strong>{formatCurrency(Math.abs(vendorSide))}</strong> credit with them there</>
+              : <>that account is settled</>}
+          </p>
+          {netBalance != null && (
+            <p className="text-sm font-bold text-purple-900">
+              Net: {netBalance === 0 ? 'Settled' : netBalance > 0 ? `They owe you ${formatCurrency(netBalance)}` : `You owe them ${formatCurrency(Math.abs(netBalance))}`}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Summary row */}
       <div className={`grid gap-4 mb-6 ${totalReturned > 0 ? 'grid-cols-4' : 'grid-cols-3'}`}>
