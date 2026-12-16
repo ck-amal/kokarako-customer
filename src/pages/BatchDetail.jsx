@@ -1239,8 +1239,10 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
     .footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid #e5e7eb; font-size: 11px; color: #999; text-align: center; }
     @media print {
       body { padding: 16px; }
-      h2 { break-before: avoid; }
-      table { break-inside: avoid; }
+      h2 { break-before: avoid; break-after: avoid; }
+      table { break-inside: auto; }
+      tr { break-inside: avoid; }
+      .meta-grid { break-inside: avoid; }
     }
   </style>
 </head>
@@ -1304,6 +1306,47 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
       <tr class="profit"><td style="color:#555;font-size:12px">Profit Margin</td><td style="text-align:right;font-size:12px">${margin.toFixed(1)}%</td></tr>
     </tbody>
   </table>
+
+  ${(batch.status === 'sold' || batch.status === 'closed') && batch.fcr != null ? (() => {
+    const fcrVal = Number(batch.fcr)
+    const rating = batch.fcr_rating || ''
+    const ratingColor = rating === 'Excellent' ? '#15803d' : rating === 'Good' ? '#2563eb' : rating === 'Average' ? '#d97706' : '#dc2626'
+    return `
+  <h2>Feed Conversion Ratio (FCR)</h2>
+  <div class="meta-grid" style="grid-template-columns: repeat(3, 1fr)">
+    <div class="meta-card"><div class="label">FCR</div><div class="value" style="color:${ratingColor}">${fcrVal.toFixed(2)}</div></div>
+    <div class="meta-card"><div class="label">Rating</div><div class="value" style="color:${ratingColor};font-size:15px">${rating}</div></div>
+    <div class="meta-card"><div class="label">Feed / Sale</div><div class="value" style="font-size:13px">${fmtNum(batch.total_feed_kg)} kg / ${fmtNum(batch.total_sale_kg)} kg</div></div>
+  </div>`
+  })() : ''}
+
+  ${(batch.status === 'sold' || batch.status === 'closed') && batch.growing_fee_total != null ? (() => {
+    const grossFee      = Number(batch.growing_fee_total)
+    const ratePerKg     = Number(batch.growing_fee_per_kg || 0)
+    const saleKg        = Number(batch.total_sale_kg || 0)
+    const totalAdv      = Number(batch.growing_fee_ledger?.total_advances ?? advances.reduce((s, a) => s + Number(a.amount), 0))
+    const postClosePaid = Number(batch.growing_fee_ledger?.amount_paid || 0)
+    const balance       = Number(batch.growing_fee_ledger?.balance_due ?? Math.max(0, grossFee - totalAdv))
+    const overpaid      = Number(batch.growing_fee_ledger?.overpaid_amount || 0)
+    const gfStatus      = batch.growing_fee_ledger?.status || 'pending'
+    return `
+  <h2>Growing Fee</h2>
+  <table class="pl-table">
+    <colgroup><col style="width:70%"><col style="width:30%"></colgroup>
+    <tbody>
+      ${batch.growing_fee_ledger?.fcr_tier_description ? plRow('FCR Tier', batch.growing_fee_ledger.fcr_tier_description) : ''}
+      ${plRow('Rate Applied', `₹${ratePerKg.toFixed(2)} / kg`)}
+      ${plRow('Chicken Sold', `${fmtNum(saleKg)} kg`)}
+      ${plRow('Gross Growing Fee', fmt(grossFee), '#111', true)}
+      ${totalAdv > 0 ? plRow('Advances Paid', '−' + fmt(totalAdv), '#d97706') : ''}
+      ${postClosePaid > 0 ? plRow('Paid After Close', '−' + fmt(postClosePaid), '#15803d') : ''}
+      ${overpaid > 0
+        ? `<tr class="total"><td>Overpaid Credit</td><td style="text-align:right;color:#15803d">+${fmt(overpaid)}</td></tr>`
+        : `<tr class="total"><td>Balance Due</td><td style="text-align:right;color:${balance > 0 ? '#dc2626' : '#15803d'}">${fmt(balance)}</td></tr>`}
+      <tr><td style="font-size:11px;color:#888">Status</td><td style="text-align:right;font-size:11px;color:#888;text-transform:capitalize">${gfStatus}</td></tr>
+    </tbody>
+  </table>`
+  })() : ''}
 
   ${chickPurchases.length > 0 ? `
   <h2>Chick Placements</h2>
