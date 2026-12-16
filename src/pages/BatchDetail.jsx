@@ -2119,7 +2119,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
             <div className="flex items-center justify-between mb-4">
               <h3 style={{ color: 'var(--text)' }} className="text-sm font-semibold">{t('growingFees.title')}</h3>
               <div className="flex items-center gap-2">
-                {canEdit && status !== 'paid' && status !== 'overpaid' && (
+                {canEdit && status !== 'paid' && (
                   <button
                     onClick={() => { setActionError(''); setShowEditFeeModal(true) }}
                     className="text-xs text-blue-600 hover:text-blue-800 px-2 py-1 rounded border border-blue-200 hover:bg-blue-50 transition"
