@@ -2061,10 +2061,9 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                     {canDelete && (
                       <button
                         onClick={() => deleteAdvance(adv)}
-                        title="Delete advance"
-                        className="text-xs font-medium text-red-500 hover:text-red-700 px-1.5 py-0.5 rounded hover:bg-red-50 transition"
+                        className="rounded px-2 py-1 text-xs font-medium bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition"
                       >
-                        ✕
+                        Delete
                       </button>
                     )}
                   </div>
@@ -2184,6 +2183,27 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                 <span className="text-xs font-semibold rounded-full px-3 py-1 capitalize" style={{ backgroundColor: statusBg, color: statusColor }}>{status}</span>
               </div>
             </div>
+            {canDelete && advances.length > 0 && (
+              <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+                <p className="text-xs font-semibold text-amber-800 mb-2">Advances Given — manage</p>
+                <div className="space-y-2">
+                  {advances.map(adv => (
+                    <div key={adv.id} className="flex items-center justify-between text-sm">
+                      <span className="text-amber-800">{fmtDate(adv.payment_date)}{adv.payment_method ? ` · ${adv.payment_method}` : ''}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-amber-900">{formatCurrency(adv.amount)}</span>
+                        <button
+                          onClick={() => deleteAdvance(adv)}
+                          className="rounded px-2 py-1 text-xs font-semibold bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="space-y-2 text-sm">
               {farm?.owner_name && (
                 <div className="flex justify-between">
@@ -2239,20 +2259,9 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                     {advances.length > 0 && (
                       <div className="ml-3 space-y-1">
                         {advances.map(adv => (
-                          <div key={adv.id} className="flex items-center justify-between text-xs" style={{ color: '#9ca3af' }}>
+                          <div key={adv.id} className="flex justify-between text-xs" style={{ color: '#9ca3af' }}>
                             <span>{fmtDate(adv.payment_date)} · {adv.payment_method || 'Cash'}</span>
-                            <div className="flex items-center gap-1.5">
-                              <span>{formatCurrency(adv.amount)}</span>
-                              {canDelete && (
-                                <button
-                                  onClick={() => deleteAdvance(adv)}
-                                  title="Delete advance"
-                                  className="text-red-400 hover:text-red-600 px-1 rounded hover:bg-red-50 transition"
-                                >
-                                  ✕
-                                </button>
-                              )}
-                            </div>
+                            <span>{formatCurrency(adv.amount)}</span>
                           </div>
                         ))}
                       </div>
