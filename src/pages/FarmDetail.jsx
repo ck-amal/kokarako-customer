@@ -1657,10 +1657,9 @@ export default function FarmDetail() {
                             {canDelete && (
                               <button
                                 onClick={() => deleteAdvance(adv)}
-                                title="Delete advance"
-                                className="text-red-500 hover:text-red-700 px-1 rounded hover:bg-red-100 transition"
+                                className="rounded px-2 py-1 text-xs font-semibold bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition"
                               >
-                                ✕
+                                Delete
                               </button>
                             )}
                           </div>
