@@ -315,6 +315,49 @@ export default function BatchDetail() {
     if (error) { window.alert(error.message); return }
     refresh()
   }
+
+  async function deleteAdvance(adv) {
+    const orgId = organization?.id
+    if (!window.confirm(`Delete this advance of ${formatCurrency(adv.amount)} dated ${fmtDate(adv.payment_date)}?\n\nThis will reduce the batch's advance total and reopen the growing fee balance if it was already covered by this advance. This cannot be undone.`)) return
+
+    // Reverse the cash transaction recorded for this advance
+    await supabase.from('transactions').delete()
+      .eq('reference_type', 'growing_fee_advance').eq('reference_id', adv.id).eq('organization_id', orgId)
+
+    // Decrement the batch's running advance total
+    const { data: currentBatch } = await supabase.from('batches').select('total_advances').eq('id', batchId).eq('organization_id', orgId).single()
+    await supabase.from('batches').update({
+      total_advances: Math.max(0, Number(currentBatch?.total_advances || 0) - Number(adv.amount)),
+    }).eq('id', batchId).eq('organization_id', orgId)
+
+    // If the growing fee has already been calculated for this batch, recompute its ledger in place
+    if (batch.growing_fee_id) {
+      const { data: ledger } = await supabase.from('growing_fee_ledger')
+        .select('total_fee, amount_paid, total_advances')
+        .eq('id', batch.growing_fee_id).eq('organization_id', orgId).single()
+      if (ledger) {
+        const newTotalAdv = Math.max(0, Number(ledger.total_advances || 0) - Number(adv.amount))
+        const amountPaid  = Number(ledger.amount_paid || 0)
+        const totalFee    = Number(ledger.total_fee || 0)
+        const totalPaid   = newTotalAdv + amountPaid
+        const newBalance  = Math.max(0, totalFee - totalPaid)
+        const newOverpaid = Math.max(0, totalPaid - totalFee)
+        const newStatus   = newBalance === 0
+          ? (newOverpaid > 0 ? 'overpaid' : 'paid')
+          : totalPaid > 0 ? 'partial' : 'pending'
+        await supabase.from('growing_fee_ledger').update({
+          total_advances:  newTotalAdv,
+          balance_due:     newBalance,
+          overpaid_amount: newOverpaid,
+          status:          newStatus,
+        }).eq('id', batch.growing_fee_id).eq('organization_id', orgId)
+      }
+    }
+
+    const { error } = await supabase.from('growing_fee_advances').delete().eq('id', adv.id).eq('organization_id', orgId)
+    if (error) { window.alert(error.message); return }
+    refresh()
+  }
   function openEditSale(s) {
     setEditingSale(s)
     setSaleForm({ vendor_id: s.vendor_id, chicken_count: String(s.chicken_count ?? ''), kg_sold: String(s.kg_sold ?? ''), price_per_kg: String(s.price_per_kg ?? ''), final_amount: String(s.final_amount ?? ''), date: s.date, notes: s.notes ?? '' })
@@ -2013,7 +2056,18 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                     <span style={{ color: 'var(--text)' }} className="font-medium">{fmtDate(adv.payment_date)}</span>
                     {adv.payment_method && <span style={{ color: 'var(--text-muted)' }} className="text-xs ml-2">· {adv.payment_method}</span>}
                   </div>
-                  <span className="font-semibold text-amber-700">{formatCurrency(adv.amount)}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-amber-700">{formatCurrency(adv.amount)}</span>
+                    {canDelete && (
+                      <button
+                        onClick={() => deleteAdvance(adv)}
+                        title="Delete advance"
+                        className="text-xs font-medium text-red-500 hover:text-red-700 px-1.5 py-0.5 rounded hover:bg-red-50 transition"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
               <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
@@ -2185,9 +2239,20 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                     {advances.length > 0 && (
                       <div className="ml-3 space-y-1">
                         {advances.map(adv => (
-                          <div key={adv.id} className="flex justify-between text-xs" style={{ color: '#9ca3af' }}>
+                          <div key={adv.id} className="flex items-center justify-between text-xs" style={{ color: '#9ca3af' }}>
                             <span>{fmtDate(adv.payment_date)} · {adv.payment_method || 'Cash'}</span>
-                            <span>{formatCurrency(adv.amount)}</span>
+                            <div className="flex items-center gap-1.5">
+                              <span>{formatCurrency(adv.amount)}</span>
+                              {canDelete && (
+                                <button
+                                  onClick={() => deleteAdvance(adv)}
+                                  title="Delete advance"
+                                  className="text-red-400 hover:text-red-600 px-1 rounded hover:bg-red-50 transition"
+                                >
+                                  ✕
+                                </button>
+                              )}
+                            </div>
                           </div>
                         ))}
                       </div>
