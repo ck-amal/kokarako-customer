@@ -1209,6 +1209,48 @@ export default function FarmDetail() {
     refresh()
   }
 
+  async function deleteAdvance(adv) {
+    const orgId = organization?.id
+    if (!window.confirm(`Delete this advance of ${formatCurrency(adv.amount)} dated ${fmtDate(adv.payment_date)}?\n\nThis will reduce the advance total and reopen the growing fee balance if it was already covered by this advance. This cannot be undone.`)) return
+
+    await supabase.from('transactions').delete()
+      .eq('reference_type', 'growing_fee_advance').eq('reference_id', adv.id).eq('organization_id', orgId)
+
+    if (adv.batch_id) {
+      const { data: currentBatch } = await supabase.from('batches').select('total_advances, growing_fee_id').eq('id', adv.batch_id).eq('organization_id', orgId).single()
+      await supabase.from('batches').update({
+        total_advances: Math.max(0, Number(currentBatch?.total_advances || 0) - Number(adv.amount)),
+      }).eq('id', adv.batch_id).eq('organization_id', orgId)
+
+      if (currentBatch?.growing_fee_id) {
+        const { data: ledger } = await supabase.from('growing_fee_ledger')
+          .select('total_fee, amount_paid, total_advances')
+          .eq('id', currentBatch.growing_fee_id).eq('organization_id', orgId).single()
+        if (ledger) {
+          const newTotalAdv = Math.max(0, Number(ledger.total_advances || 0) - Number(adv.amount))
+          const amountPaid  = Number(ledger.amount_paid || 0)
+          const totalFee    = Number(ledger.total_fee || 0)
+          const totalPaid   = newTotalAdv + amountPaid
+          const newBalance  = Math.max(0, totalFee - totalPaid)
+          const newOverpaid = Math.max(0, totalPaid - totalFee)
+          const newStatus   = newBalance === 0
+            ? (newOverpaid > 0 ? 'overpaid' : 'paid')
+            : totalPaid > 0 ? 'partial' : 'pending'
+          await supabase.from('growing_fee_ledger').update({
+            total_advances:  newTotalAdv,
+            balance_due:     newBalance,
+            overpaid_amount: newOverpaid,
+            status:          newStatus,
+          }).eq('id', currentBatch.growing_fee_id).eq('organization_id', orgId)
+        }
+      }
+    }
+
+    const { error } = await supabase.from('growing_fee_advances').delete().eq('id', adv.id).eq('organization_id', orgId)
+    if (error) { window.alert(error.message); return }
+    refresh()
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-32">
@@ -1608,9 +1650,20 @@ export default function FarmDetail() {
                     <p className="text-xs font-semibold text-amber-800 mb-2">Pending Farm Advances (unlinked)</p>
                     <div className="space-y-1">
                       {farmLevelAdvances.map(adv => (
-                        <div key={adv.id} className="flex justify-between text-sm">
+                        <div key={adv.id} className="flex items-center justify-between text-sm">
                           <span className="text-amber-700">{fmtDate(adv.payment_date)}{adv.notes ? ` · ${adv.notes}` : ''}</span>
-                          <span className="font-semibold text-amber-800">{formatCurrency(adv.amount)}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-amber-800">{formatCurrency(adv.amount)}</span>
+                            {canDelete && (
+                              <button
+                                onClick={() => deleteAdvance(adv)}
+                                title="Delete advance"
+                                className="text-red-500 hover:text-red-700 px-1 rounded hover:bg-red-100 transition"
+                              >
+                                ✕
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                       {farmLevelAdvances.length > 1 && (
