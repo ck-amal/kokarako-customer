@@ -479,6 +479,10 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   const [mortalityHistoryOpen,  setMortalityHistoryOpen]  = useState(false)
   const [mortalityHistory,      setMortalityHistory]      = useState([])
   const [mortalityHistoryLoading, setMortalityHistoryLoading] = useState(false)
+  const [editingMortalityRow,   setEditingMortalityRow]   = useState(null) // { id, mortality_count, visit_date }
+  const [editMortalityVal,      setEditMortalityVal]      = useState('')
+  const [editMortalitySaving,   setEditMortalitySaving]   = useState(false)
+  const [editMortalityError,    setEditMortalityError]    = useState('')
   const [saleModal,      setSaleModal]      = useState(false)
   const [distModal,      setDistModal]      = useState(false)
   const [saleForm,       setSaleForm]       = useState({ vendor_id: '', chicken_count: '', kg_sold: '', price_per_kg: '', final_amount: '', date: new Date().toISOString().slice(0, 10) })
@@ -766,7 +770,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
     setMortalityHistoryLoading(true)
     const { data } = await supabase
       .from('farm_visit_mortality')
-      .select('mortality_count, farm_visits!visit_id(visit_date, visited_by_name)')
+      .select('id, mortality_count, farm_visits!visit_id(visit_date, visited_by_name)')
       .eq('batch_id', batchId)
       .eq('organization_id', organization?.id)
     const rows = (data || [])
@@ -774,6 +778,51 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
       .sort((a, b) => new Date(b.farm_visits.visit_date) - new Date(a.farm_visits.visit_date))
     setMortalityHistory(rows)
     setMortalityHistoryLoading(false)
+  }
+
+  function openMortalityEdit(row) {
+    setEditMortalityError('')
+    setEditMortalityVal(String(row.mortality_count))
+    setEditingMortalityRow(row)
+  }
+
+  async function saveMortalityEdit() {
+    const n = Number(editMortalityVal)
+    if (isNaN(n) || n < 0) { setEditMortalityError('Enter a valid number'); return }
+    setEditMortalitySaving(true)
+    const delta = n - Number(editingMortalityRow.mortality_count)
+
+    const { error: updErr } = await supabase.from('farm_visit_mortality')
+      .update({ mortality_count: n })
+      .eq('id', editingMortalityRow.id).eq('organization_id', organization?.id)
+    if (updErr) { setEditMortalityError(updErr.message); setEditMortalitySaving(false); return }
+
+    const { data: freshBatch } = await supabase.from('batches').select('mortality_count').eq('id', batchId).eq('organization_id', organization?.id).single()
+    await supabase.from('batches').update({
+      mortality_count: Math.max(0, Number(freshBatch?.mortality_count || 0) + delta),
+    }).eq('id', batchId).eq('organization_id', organization?.id)
+
+    setEditMortalitySaving(false)
+    setEditingMortalityRow(null)
+    await openMortalityHistory()
+    refresh()
+  }
+
+  async function deleteMortalityEntry(row) {
+    const dateLabel = row.farm_visits?.visit_date ? fmtDate(row.farm_visits.visit_date) : ''
+    if (!window.confirm(`Delete this mortality entry of ${row.mortality_count} dead${dateLabel ? ` on ${dateLabel}` : ''}?\n\nThe batch's total mortality count will be reduced accordingly. This cannot be undone.`)) return
+
+    const { error: delErr } = await supabase.from('farm_visit_mortality')
+      .delete().eq('id', row.id).eq('organization_id', organization?.id)
+    if (delErr) { window.alert(delErr.message); return }
+
+    const { data: freshBatch } = await supabase.from('batches').select('mortality_count').eq('id', batchId).eq('organization_id', organization?.id).single()
+    await supabase.from('batches').update({
+      mortality_count: Math.max(0, Number(freshBatch?.mortality_count || 0) - Number(row.mortality_count)),
+    }).eq('id', batchId).eq('organization_id', organization?.id)
+
+    await openMortalityHistory()
+    refresh()
   }
 
   function promptMarkStatus(newStatus) {
@@ -2506,19 +2555,37 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
             <p className="text-sm text-gray-400 text-center py-6">No visit records found for this batch.</p>
           ) : (
             <div className="space-y-2">
-              {mortalityHistory.map((r, i) => (
-                <div key={i} className="flex items-center justify-between rounded-lg bg-red-50 border border-red-100 px-3 py-2.5">
+              {mortalityHistory.map((r) => (
+                <div key={r.id} className="flex items-center justify-between rounded-lg bg-red-50 border border-red-100 px-3 py-2.5">
                   <div>
                     <p className="text-sm font-medium text-gray-800">
-                      {new Date(r.farm_visits.visit_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      {fmtDate(r.farm_visits.visit_date)}
                     </p>
                     {r.farm_visits.visited_by_name && (
                       <p className="text-xs text-gray-400 mt-0.5">by {r.farm_visits.visited_by_name}</p>
                     )}
                   </div>
-                  <span className="text-base font-bold text-red-600">
-                    {Number(r.mortality_count).toLocaleString('en-IN')} dead
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-base font-bold text-red-600">
+                      {Number(r.mortality_count).toLocaleString('en-IN')} dead
+                    </span>
+                    {canEdit && (
+                      <button
+                        onClick={() => openMortalityEdit(r)}
+                        className="rounded px-2 py-1 text-xs font-medium bg-blue-50 text-blue-600 border border-blue-200 hover:bg-blue-100 transition"
+                      >
+                        Edit
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        onClick={() => deleteMortalityEntry(r)}
+                        className="rounded px-2 py-1 text-xs font-medium bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition"
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
               <div className="flex justify-between pt-2 border-t border-gray-100 text-sm font-semibold text-gray-700">
@@ -2529,6 +2596,38 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
               </div>
             </div>
           )}
+        </div>
+      </div>
+    )}
+
+    {/* ── Edit Mortality Entry Modal ───────────────────────────────────── */}
+    {editingMortalityRow && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+        <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-base font-semibold text-gray-800">Edit Mortality Entry</h2>
+            <button onClick={() => setEditingMortalityRow(null)} className="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
+          </div>
+          <p className="text-xs text-gray-400 mb-3">
+            {editingMortalityRow.farm_visits?.visit_date ? fmtDate(editingMortalityRow.farm_visits.visit_date) : ''}
+          </p>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Deaths recorded</label>
+          <input
+            type="number" min="0" value={editMortalityVal}
+            onChange={e => setEditMortalityVal(e.target.value)}
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
+          />
+          {editMortalityError && <p className="text-xs text-red-600 mt-2">{editMortalityError}</p>}
+          <div className="flex gap-3 mt-4">
+            <button type="button" onClick={() => setEditingMortalityRow(null)} disabled={editMortalitySaving}
+              className="flex-1 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition">
+              Cancel
+            </button>
+            <button type="button" onClick={saveMortalityEdit} disabled={editMortalitySaving}
+              className="flex-1 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-60 px-4 py-2 text-sm font-semibold text-white transition">
+              {editMortalitySaving ? 'Saving…' : 'Save'}
+            </button>
+          </div>
         </div>
       </div>
     )}
