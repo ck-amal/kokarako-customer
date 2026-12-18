@@ -481,6 +481,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   const [mortalityHistoryLoading, setMortalityHistoryLoading] = useState(false)
   const [editingMortalityRow,   setEditingMortalityRow]   = useState(null) // { id, mortality_count, visit_date }
   const [editMortalityVal,      setEditMortalityVal]      = useState('')
+  const [editMortalityDate,     setEditMortalityDate]     = useState('')
   const [editMortalitySaving,   setEditMortalitySaving]   = useState(false)
   const [editMortalityError,    setEditMortalityError]    = useState('')
   const [saleModal,      setSaleModal]      = useState(false)
@@ -770,7 +771,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
     setMortalityHistoryLoading(true)
     const { data } = await supabase
       .from('farm_visit_mortality')
-      .select('id, mortality_count, farm_visits!visit_id(visit_date, visited_by_name)')
+      .select('id, visit_id, mortality_count, farm_visits!visit_id(visit_date, visited_by_name)')
       .eq('batch_id', batchId)
       .eq('organization_id', organization?.id)
     const rows = (data || [])
@@ -783,12 +784,14 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   function openMortalityEdit(row) {
     setEditMortalityError('')
     setEditMortalityVal(String(row.mortality_count))
+    setEditMortalityDate(row.farm_visits?.visit_date ? String(row.farm_visits.visit_date).slice(0, 10) : '')
     setEditingMortalityRow(row)
   }
 
   async function saveMortalityEdit() {
     const n = Number(editMortalityVal)
     if (isNaN(n) || n < 0) { setEditMortalityError('Enter a valid number'); return }
+    if (!editMortalityDate) { setEditMortalityError('Enter a valid date'); return }
     setEditMortalitySaving(true)
     const delta = n - Number(editingMortalityRow.mortality_count)
 
@@ -796,6 +799,14 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
       .update({ mortality_count: n })
       .eq('id', editingMortalityRow.id).eq('organization_id', organization?.id)
     if (updErr) { setEditMortalityError(updErr.message); setEditMortalitySaving(false); return }
+
+    const origDate = editingMortalityRow.farm_visits?.visit_date ? String(editingMortalityRow.farm_visits.visit_date).slice(0, 10) : ''
+    if (editingMortalityRow.visit_id && editMortalityDate !== origDate) {
+      const { error: visitErr } = await supabase.from('farm_visits')
+        .update({ visit_date: editMortalityDate })
+        .eq('id', editingMortalityRow.visit_id).eq('organization_id', organization?.id)
+      if (visitErr) { setEditMortalityError(visitErr.message); setEditMortalitySaving(false); return }
+    }
 
     const { data: freshBatch } = await supabase.from('batches').select('mortality_count').eq('id', batchId).eq('organization_id', organization?.id).single()
     await supabase.from('batches').update({
@@ -2608,15 +2619,21 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
             <h2 className="text-base font-semibold text-gray-800">Edit Mortality Entry</h2>
             <button onClick={() => setEditingMortalityRow(null)} className="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
           </div>
-          <p className="text-xs text-gray-400 mb-3">
-            {editingMortalityRow.farm_visits?.visit_date ? fmtDate(editingMortalityRow.farm_visits.visit_date) : ''}
-          </p>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Date</label>
+          <input
+            type="date" value={editMortalityDate}
+            onChange={e => setEditMortalityDate(e.target.value)}
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-red-400"
+          />
           <label className="block text-sm font-medium text-gray-700 mb-1">Deaths recorded</label>
           <input
             type="number" min="0" value={editMortalityVal}
             onChange={e => setEditMortalityVal(e.target.value)}
             className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
           />
+          <p className="text-xs text-gray-400 mt-2">
+            Changing the date updates the visit record and may affect other batches recorded during the same visit.
+          </p>
           {editMortalityError && <p className="text-xs text-red-600 mt-2">{editMortalityError}</p>}
           <div className="flex gap-3 mt-4">
             <button type="button" onClick={() => setEditingMortalityRow(null)} disabled={editMortalitySaving}
