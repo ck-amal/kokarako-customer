@@ -10,9 +10,21 @@ const englishMonths = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
 
+// A plain "YYYY-MM-DD" string (no time component) is parsed by `new Date()`
+// as UTC midnight, so the calendar date it renders then depends on the
+// viewer's local timezone offset — a viewer behind UTC sees the previous
+// day. Anchoring it to local noon avoids crossing a day boundary either way.
+function toLocalDate(date) {
+  if (date instanceof Date) return date;
+  if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return new Date(date + 'T12:00:00');
+  }
+  return new Date(date);
+}
+
 export const formatDate = (date, language = 'en') => {
   if (!date) return '';
-  const d = new Date(date);
+  const d = toLocalDate(date);
   if (isNaN(d.getTime())) return '';
   const day = d.getDate().toString().padStart(2, '0');
   const month = language === 'ml'
@@ -24,7 +36,7 @@ export const formatDate = (date, language = 'en') => {
 
 export const formatDateShort = (date, language = 'en') => {
   if (!date) return '';
-  const d = new Date(date);
+  const d = toLocalDate(date);
   if (isNaN(d.getTime())) return '';
   const day = d.getDate().toString().padStart(2, '0');
   const month = language === 'ml'
