@@ -517,7 +517,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
       supabase.from('distributions').select('*, procurement:procurement_id(id, invoice_number, date), created_by_name, created_at, updated_by_name, updated_at').eq('batch_id', batchId).eq('organization_id', organization?.id).order('date', { ascending: true }),
       supabase.from('sales').select('*, contacts(name), created_by_name, created_at, updated_by_name, updated_at, confirmed_by_name, confirmed_at').eq('batch_id', batchId).eq('organization_id', organization?.id).order('date', { ascending: true }),
       supabase.from('farm_expenses').select('*').eq('batch_id', batchId).eq('organization_id', organization?.id),
-      supabase.from('batch_chick_purchases').select('id, quantity, price_per_chick, ancillary_per_chick, total_cost, source, notes, procurement_id, procurement:procurement_id(id, invoice_number, date)').eq('batch_id', batchId).eq('organization_id', organization?.id).order('created_at'),
+      supabase.from('batch_chick_purchases').select('id, quantity, price_per_chick, ancillary_per_chick, total_cost, source, notes, procurement_id, procurement:procurement_id(id, invoice_number, date, item_name)').eq('batch_id', batchId).eq('organization_id', organization?.id).order('created_at'),
       supabase.from('contacts').select('id, name').eq('is_vendor', true).eq('organization_id', organization?.id).order('name'),
     ])
     setFarm(farmData)
@@ -1820,7 +1820,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                         style={{ borderBottom: '1px solid var(--border)', backgroundColor: 'rgba(99,102,241,0.04)' }}>
                         <td className="px-5 py-3" style={{ color: 'var(--text-muted)' }}>{fmtDate(batch?.start_date)}</td>
                         <td className="px-5 py-3 font-medium" style={{ color: 'var(--text)' }}>
-                          Chick Placement
+                          {row.procurement?.item_name || 'Chick Placement'}
                         </td>
                         <td className="px-5 py-3">
                           <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold bg-indigo-100 text-indigo-700">

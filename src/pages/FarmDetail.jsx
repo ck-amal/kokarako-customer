@@ -1095,7 +1095,7 @@ export default function FarmDetail() {
       supabase.from('distributions').select('*, procurement:procurement_id(id, invoice_number, date), batches(start_date), created_by_name, created_at, updated_by_name, updated_at').eq('farm_id', id).eq('organization_id', organization?.id).order('date', { ascending: true }),
       supabase.from('contacts').select('id, name').eq('is_vendor', true).eq('organization_id', organization?.id).order('name'),
       batchIds.length
-        ? supabase.from('batch_chick_purchases').select('id, batch_id, quantity, price_per_chick, ancillary_per_chick, total_cost, procurement_id, procurement:procurement_id(id, invoice_number, date)').in('batch_id', batchIds).eq('organization_id', organization?.id).order('created_at')
+        ? supabase.from('batch_chick_purchases').select('id, batch_id, quantity, price_per_chick, ancillary_per_chick, total_cost, procurement_id, procurement:procurement_id(id, invoice_number, date, item_name)').in('batch_id', batchIds).eq('organization_id', organization?.id).order('created_at')
         : Promise.resolve({ data: [] }),
       supabase.from('farm_expenses').select('*').eq('farm_id', id).eq('organization_id', organization?.id),
       supabase.from('farm_expense_returns').select('distribution_id, item_type, total_cost').eq('farm_id', id).eq('organization_id', organization?.id),
@@ -2033,7 +2033,7 @@ export default function FarmDetail() {
                               chick
                             </span>
                           </td>
-                          <td className="px-5 py-3 font-medium text-gray-800">Chick Placement</td>
+                          <td className="px-5 py-3 font-medium text-gray-800">{row.procurement?.item_name || 'Chick Placement'}</td>
                           <td className="px-5 py-3 text-right text-gray-700">
                             {Number(row.quantity).toLocaleString('en-IN')} birds
                           </td>
