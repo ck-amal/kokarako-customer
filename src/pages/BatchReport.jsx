@@ -102,7 +102,7 @@ export default function BatchReport() {
       // 2. Chick purchases for this batch
       const { data: chickPurchases } = await supabase
         .from('batch_chick_purchases')
-        .select('*')
+        .select('*, procurement:procurement_id(item_name)')
         .eq('organization_id', organization?.id)
         .eq('batch_id', id)
 
@@ -382,7 +382,7 @@ export default function BatchReport() {
               {cp.map(p => (
                 <tr key={p.id} className="hover:bg-gray-50">
                   <td className="px-5 py-3 text-gray-500">{fmtDate(p.created_at)}</td>
-                  <td className="px-5 py-3 text-gray-700">Chick Placement</td>
+                  <td className="px-5 py-3 text-gray-700">{p.procurement?.item_name || 'Chick Placement'}</td>
                   <td className="px-5 py-3 text-gray-500">Chick</td>
                   <td className="px-5 py-3 text-right text-gray-600">{Number(p.quantity).toLocaleString('en-IN')} birds</td>
                   <td className="px-5 py-3 text-right font-semibold text-gray-800">{fmt(p.total_cost)}</td>
