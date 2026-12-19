@@ -88,7 +88,7 @@ export default function TrialBalance() {
     ] = await Promise.all([
       fetchAll(supabase.from('sales').select('total_amount, final_amount').eq('organization_id', oid).eq('status', 'confirmed').eq('sale_type', 'chicken').gte('date', start).lte('date', end).order('id')),
       fetchAll(supabase.from('sales').select('total_amount, final_amount, item_quantity, purchase_cost_per_unit').eq('organization_id', oid).eq('status', 'confirmed').eq('sale_type', 'goods').gte('date', start).lte('date', end).order('id')),
-      fetchAll(supabase.from('farm_expenses').select('farm_id, item_type, total_cost').eq('organization_id', oid).gte('date', start).lte('date', end).order('id')),
+      fetchAll(supabase.from('farm_expenses').select('farm_id, item_type, total_cost, extra_total_cost').eq('organization_id', oid).gte('date', start).lte('date', end).order('id')),
       // handling_charges is included because a return's credit amount sometimes lands there
       // instead of total_cost (an app-side save bug) — summing both is correct either way,
       // since a row never has a real value in both at once.
@@ -281,7 +281,9 @@ export default function TrialBalance() {
     const expMap = {}
     for (const r of farmExp) {
       if (!r.farm_id) continue
-      expMap[r.farm_id] = (expMap[r.farm_id] || 0) + Number(r.total_cost || 0)
+      // extra_total_cost (handling/ancillary charges added at distribution time) is a real farm
+      // cost shown in Batch Detail, Farm Detail and the Batch Report — include it here too.
+      expMap[r.farm_id] = (expMap[r.farm_id] || 0) + Number(r.total_cost || 0) + Number(r.extra_total_cost || 0)
     }
     for (const r of farmExpRet) {
       if (!r.farm_id) continue
