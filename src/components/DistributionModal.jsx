@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
-import { ledgerOut, getProcurementLots } from '../lib/stockLedger'
+import { ledgerOut, getProcurementLots, allocateFifoLots } from '../lib/stockLedger'
 import { roundCurrency, formatCurrency } from '../utils/format'
 import { formatDate } from '../utils/dateFormat'
 import { useAuth } from '../contexts/AuthContext'
@@ -31,14 +31,7 @@ function computeFIFO(canonCount, subCount, lots, item) {
     ? (parseFloat(canonCount) || 0) + (parseFloat(subCount) || 0) / factor
     : (parseFloat(canonCount) || 0)
   if (!qty || !lots.length) return {}
-  const allocs = {}
-  let rem = qty
-  for (const lot of lots) {
-    const take = Math.min(lot.remaining, rem)
-    if (take > 0) { allocs[lot.id] = take; rem -= take }
-    if (rem <= 0) break
-  }
-  return allocs
+  return allocateFifoLots(lots, qty)
 }
 
 function lineCanonQty(ln) {

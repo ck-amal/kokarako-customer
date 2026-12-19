@@ -105,6 +105,35 @@ export async function getAverageCostPerUnit(itemName, { batchId, startDate, orga
 }
 
 /**
+ * Greedily allocate `qty` across `lots` (oldest-first — pass lots already sorted that way),
+ * taking as much as available from each lot's `remaining` before moving to the next.
+ * Returns { [lot.id]: quantityTaken }.
+ */
+export function allocateFifoLots(lots, qty) {
+  const allocs = {}
+  let rem = Number(qty) || 0
+  for (const lot of lots) {
+    if (rem <= 0) break
+    const take = Math.min(Number(lot.remaining) || 0, rem)
+    if (take > 0) { allocs[lot.id] = take; rem -= take }
+  }
+  return allocs
+}
+
+/**
+ * Weighted-average cost per unit of a FIFO allocation (as returned by allocateFifoLots),
+ * using each allocated lot's own costPerUnit — this is the "specific lot cost", not an average
+ * across all stock, it's only averaged across the (usually one, occasionally two) lots that
+ * this particular quantity was actually drawn from.
+ */
+export function fifoAllocCostPerUnit(lots, allocs) {
+  const qty = Object.values(allocs).reduce((s, q) => s + q, 0)
+  if (qty <= 0) return 0
+  const cost = lots.reduce((s, lot) => s + (allocs[lot.id] || 0) * (Number(lot.costPerUnit) || 0), 0)
+  return cost / qty
+}
+
+/**
  * Return procurement lots for an item with per-lot consumption tracked via procurement_id.
  *
  * Pass itemId (catalog items.id) for precision, or itemName as fallback.

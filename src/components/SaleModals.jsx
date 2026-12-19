@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
+import { getProcurementLots, allocateFifoLots, fifoAllocCostPerUnit } from '../lib/stockLedger'
 import { formatCurrency } from '../utils/format'
 import { formatDate } from '../utils/dateFormat'
 import { useAuth } from '../contexts/AuthContext'
@@ -314,27 +315,25 @@ export function GoodsSaleModal({ vendors, onClose, onSaved }) {
   const [loadingItems,   setLoadingItems]   = useState(true)
   const [saving,         setSaving]         = useState(false)
   const [error,          setError]          = useState('')
+  const [itemLots,       setItemLots]       = useState([])
+  const [lotsLoading,    setLotsLoading]    = useState(false)
 
   useEffect(() => {
     async function loadItems() {
       setLoadingItems(true)
       // Available quantity must come from the ledger (stock_ledger via get_stock_balances),
       // not the stock.quantity cache — that cache can drift from the real balance.
-      const [{ data: balances }, { data: stockData }, { data: itemsData }] = await Promise.all([
+      const [{ data: balances }, { data: itemsData }] = await Promise.all([
         supabase.rpc('get_stock_balances', { p_organization_id: organization.id }),
-        supabase.from('stock').select('item_name, avg_cost').eq('organization_id', organization.id),
         supabase.from('items').select('id, name, unit, item_types(name)').eq('organization_id', organization.id).eq('is_active', true),
       ])
       const balanceMap = {}
       for (const b of (balances || [])) balanceMap[b.item_name.toLowerCase()] = Number(b.balance || 0)
-      const avgCostMap = {}
-      for (const s of (stockData || [])) avgCostMap[s.item_name.toLowerCase()] = Number(s.avg_cost || 0)
       const merged = (itemsData || [])
         .filter(item => (balanceMap[item.name.toLowerCase()] || 0) > 0)
         .map(item => ({
           ...item,
           stockQty: balanceMap[item.name.toLowerCase()],
-          avgCost:  avgCostMap[item.name.toLowerCase()] || 0,
         }))
       setItemsWithStock(merged)
       if (merged.length > 0) setForm(f => ({ ...f, item_id: merged[0].id }))
@@ -343,13 +342,31 @@ export function GoodsSaleModal({ vendors, onClose, onSaved }) {
     loadItems()
   }, [organization])
 
+  // Cost basis comes from the specific procurement lot(s) this sale actually draws from
+  // (oldest-first), not a moving average across all stock.
+  useEffect(() => {
+    async function loadLots() {
+      if (!form.item_id) { setItemLots([]); return }
+      setLotsLoading(true)
+      const lots = (await getProcurementLots({ itemId: form.item_id, organizationId: organization.id }))
+        .filter(l => l.remaining > 0)
+      setItemLots(lots)
+      setLotsLoading(false)
+    }
+    loadLots()
+  }, [form.item_id, organization])
+
   function set(field) { return e => setForm(p => ({ ...p, [field]: e.target.value })) }
 
   const selectedItem  = itemsWithStock.find(i => i.id === form.item_id)
   const qty           = parseFloat(form.quantity) || 0
   const price         = parseFloat(form.selling_price) || 0
   const totalAmount   = qty * price
-  const purchaseCost  = selectedItem ? selectedItem.avgCost * qty : 0
+  const fifoAlloc     = useMemo(() => allocateFifoLots(itemLots, qty), [itemLots, qty])
+  const costPerUnit   = qty > 0
+    ? fifoAllocCostPerUnit(itemLots, fifoAlloc)
+    : (itemLots[0]?.costPerUnit || 0)
+  const purchaseCost  = selectedItem ? costPerUnit * qty : 0
   const profit        = totalAmount - purchaseCost
   const profitPct     = totalAmount > 0 ? ((profit / totalAmount) * 100).toFixed(1) : null
   const payAmt        = parseFloat(form.pay_amount) || 0
@@ -377,7 +394,7 @@ export function GoodsSaleModal({ vendors, onClose, onSaved }) {
         item_quantity:          qty,
         kg_sold:                qty,
         price_per_kg:           price,
-        purchase_cost_per_unit: selectedItem?.avgCost || 0,
+        purchase_cost_per_unit: costPerUnit || 0,
         date:                   form.date,
         notes:                  form.notes.trim() || null,
         status:                 'confirmed',
@@ -482,9 +499,9 @@ export function GoodsSaleModal({ vendors, onClose, onSaved }) {
                   </option>
                 ))}
               </select>
-              {selectedItem && (
+              {selectedItem && !lotsLoading && costPerUnit > 0 && (
                 <p className="text-xs text-gray-400 mt-1">
-                  Avg purchase cost: ₹{selectedItem.avgCost.toLocaleString('en-IN', { minimumFractionDigits: 2 })} / {selectedItem.unit}
+                  Purchase cost (from stock): ₹{costPerUnit.toLocaleString('en-IN', { minimumFractionDigits: 2 })} / {selectedItem.unit}
                 </p>
               )}
             </div>
@@ -523,13 +540,13 @@ export function GoodsSaleModal({ vendors, onClose, onSaved }) {
                   <span className="text-sm font-medium text-gray-600">Total Amount</span>
                   <span className="text-lg font-bold text-blue-700">{formatCurrency(totalAmount)}</span>
                 </div>
-                {selectedItem?.avgCost > 0 && (
+                {costPerUnit > 0 && (
                   <div className="flex items-center justify-between text-xs text-gray-500">
-                    <span>Purchase cost ({qty} × ₹{selectedItem.avgCost.toLocaleString('en-IN', { minimumFractionDigits: 2 })})</span>
+                    <span>Purchase cost ({qty} × ₹{costPerUnit.toLocaleString('en-IN', { minimumFractionDigits: 2 })})</span>
                     <span>{formatCurrency(purchaseCost)}</span>
                   </div>
                 )}
-                {selectedItem?.avgCost > 0 && (
+                {costPerUnit > 0 && (
                   <div className={`flex items-center justify-between text-xs font-semibold ${profit >= 0 ? 'text-green-700' : 'text-red-600'}`}>
                     <span>{profit >= 0 ? 'Profit' : 'Loss'}{profitPct ? ` (${profitPct}% margin)` : ''}</span>
                     <span>{formatCurrency(Math.abs(profit))}</span>

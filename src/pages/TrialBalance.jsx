@@ -129,7 +129,7 @@ export default function TrialBalance() {
       { data: sups }, { data: aProc },  { data: aSupPay },
       { data: accts },{ data: txns },
       { data: fms },  { data: gfla },   { data: gfaa },   { data: gfpa },
-      { data: stockBalances }, { data: stk },
+      { data: stockValuation },
     ] = await Promise.all([
       supabase.from('contacts').select('id, name').eq('organization_id', oid).eq('is_vendor', true).order('name'),
       fetchAll(supabase.from('sales').select('vendor_id, total_amount, final_amount').eq('organization_id', oid).eq('status', 'confirmed').lte('date', end).order('id')),
@@ -143,10 +143,9 @@ export default function TrialBalance() {
       fetchAll(supabase.from('growing_fee_ledger').select('farm_id, total_fee').eq('organization_id', oid).lte('created_at', end + 'T23:59:59Z').order('id')),
       fetchAll(supabase.from('growing_fee_advances').select('farm_id, amount').eq('organization_id', oid).lte('payment_date', end).order('id')),
       fetchAll(supabase.from('growing_fee_payments').select('farm_id, amount').eq('organization_id', oid).lte('payment_date', end).order('id')),
-      // True stock balance comes from the ledger (same source as the Stock page) — the
-      // `stock.quantity` column is only a cache and can drift from the real balance.
-      supabase.rpc('get_stock_balances', { p_organization_id: oid }),
-      supabase.from('stock').select('item_name, avg_cost').eq('organization_id', oid),
+      // Stock balance + value, both from FIFO/specific-lot procurement cost (not a moving
+      // average) — same source as the Stock page for quantity, valued lot-by-lot for money.
+      supabase.rpc('get_stock_lot_valuation', { p_organization_id: oid }),
     ])
 
     // Expenses charged to a supplier as a liability — cumulative to `end`, same scope as
@@ -174,12 +173,10 @@ export default function TrialBalance() {
     setGfAdvAll(gfaa || [])
     setGfPayAll(gfpa || [])
     setBatchFarmMap(bfMap)
-    const avgCostMap = {}
-    for (const s of (stk || [])) avgCostMap[s.item_name.toLowerCase().trim()] = Number(s.avg_cost || 0)
-    setStockItems((stockBalances || []).map(b => ({
+    setStockItems((stockValuation || []).map(b => ({
       item_name: b.item_name,
       balance:   Number(b.balance || 0),
-      avg_cost:  avgCostMap[b.item_name.toLowerCase().trim()] ?? 0,
+      value:     Number(b.value || 0),
     })))
 
     setLoading(false)
@@ -258,12 +255,12 @@ export default function TrialBalance() {
     return accounts.map(a => ({ ...a, balance: Number(a.opening_balance || 0) + (txMap[a.id]?.in || 0) - (txMap[a.id]?.out || 0) })).filter(a => Math.abs(a.balance) > 0.01)
   }, [accounts, transactions])
 
-  // Closing stock = real ledger balance (same get_stock_balances RPC as the Stock page) valued at
-  // avg_cost — not the stock.quantity cache (which can drift) and not a derived
-  // procurement-minus-distribution estimate (which drifts whenever distribution/return entries
-  // lag behind procurement entries).
+  // Closing stock = real ledger balance (get_stock_lot_valuation RPC) valued at the specific
+  // procurement lot(s) still remaining (FIFO), not a moving average — not the stock.quantity
+  // cache (which can drift) and not a derived procurement-minus-distribution estimate (which
+  // drifts whenever distribution/return entries lag behind procurement entries).
   const stockValue = useMemo(() =>
-    stockItems.reduce((s, item) => s + Math.max(0, item.balance) * item.avg_cost, 0),
+    stockItems.reduce((s, item) => s + Math.max(0, item.value), 0),
   [stockItems])
 
   const farmRows = useMemo(() => {
