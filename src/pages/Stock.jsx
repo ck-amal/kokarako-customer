@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
-import { getProcurementLots, getAverageCostPerUnit } from '../lib/stockLedger'
+import { getProcurementLots, allocateFifoLots, fifoAllocCostPerUnit } from '../lib/stockLedger'
 import { formatDate } from '../utils/dateFormat'
 import { formatCurrency, roundCurrency } from '../utils/format'
 import { useAuth } from '../contexts/AuthContext'
@@ -236,10 +236,13 @@ function AdjustStockModal({ item, organization, user, onClose, onSaved }) {
   const [error,         setError]         = useState('')
   const [isLoss,        setIsLoss]        = useState(false)
   const [lossTouched,   setLossTouched]   = useState(false)
-  const [avgCostPerUnit, setAvgCostPerUnit] = useState(0)
+  const [itemLots,       setItemLots]       = useState([])
 
+  // Cost basis for a write-off comes from the specific procurement lot(s) being removed
+  // (oldest remaining stock first), not a moving average across all stock.
   useEffect(() => {
-    getAverageCostPerUnit(item.item_name, { organizationId: organization?.id }).then(setAvgCostPerUnit)
+    getProcurementLots({ itemName: item.item_name, organizationId: organization?.id })
+      .then(lots => setItemLots(lots.filter(l => l.remaining > 0)))
   }, [item.item_name, organization?.id])
 
   // Suggest "loss" once the reason looks like damage/mortality/wastage — user can still override.
@@ -250,7 +253,11 @@ function AdjustStockModal({ item, organization, user, onClose, onSaved }) {
   }
 
   const qtyNum = parseFloat(quantity) || 0
-  const lossAmount = roundCurrency(qtyNum * avgCostPerUnit)
+  const fifoAlloc = allocateFifoLots(itemLots, qtyNum)
+  const costPerUnit = qtyNum > 0
+    ? fifoAllocCostPerUnit(itemLots, fifoAlloc)
+    : (itemLots[0]?.costPerUnit || 0)
+  const lossAmount = roundCurrency(qtyNum * costPerUnit)
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -303,7 +310,7 @@ function AdjustStockModal({ item, organization, user, onClose, onSaved }) {
         batch_id:              null,
         category:              'damage',
         amount:                lossAmount,
-        description:           `${reason.trim()} — write-off: ${fmtQty(qty)} ${item.unit} of ${item.item_name} @ ${formatCurrency(avgCostPerUnit)}/unit`,
+        description:           `${reason.trim()} — write-off: ${fmtQty(qty)} ${item.unit} of ${item.item_name} @ ${formatCurrency(costPerUnit)}/unit`,
         date:                  adjDate,
         expense_category_type: 'operating',
         created_by_id:         user?.id,
@@ -408,7 +415,7 @@ function AdjustStockModal({ item, organization, user, onClose, onSaved }) {
               {isLoss && (
                 <p className="text-xs text-amber-700 mt-1.5 pl-6">
                   Will add an expense of <span className="font-semibold">{formatCurrency(lossAmount)}</span>{' '}
-                  ({fmtQty(qtyNum)} {item.unit} @ {formatCurrency(avgCostPerUnit)}/unit, from average procurement cost), unassigned to any batch, not linked to an account.
+                  ({fmtQty(qtyNum)} {item.unit} @ {formatCurrency(costPerUnit)}/unit, from the specific procurement lot being removed), unassigned to any batch, not linked to an account.
                 </p>
               )}
             </div>
