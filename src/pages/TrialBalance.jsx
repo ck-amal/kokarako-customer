@@ -188,6 +188,16 @@ export default function TrialBalance() {
   const goodsSalesAmt    = useMemo(() => goodsSales.reduce((s, r) => s + Number(r.final_amount || r.total_amount), 0), [goodsSales])
   const ancillaryAmt     = useMemo(() => chickPurch.reduce((s, r) => s + Number(r.ancillary_per_chick || 0) * Number(r.quantity || 0), 0), [chickPurch])
 
+  // Feed/medicine "extra expense per unit" (farm_expenses.extra_total_cost) is a markup charged
+  // to the farm on top of true feed cost — same nature as the chick ancillary fee above, so it
+  // needs the same income-side credit line. NOT netted against farm_expense_returns.handling_charges:
+  // that field is already used (in farmExpRows below) to credit back the *base* feed/medicine cost on
+  // a return, and also doubles as a workaround for an app-side bug where a return's base credit lands
+  // in handling_charges instead of total_cost — subtracting it again here would double-count that.
+  const ancillaryFeedMedAmt = useMemo(() =>
+    farmExp.reduce((s, r) => s + Number(r.extra_total_cost || 0), 0),
+  [farmExp])
+
   const chickCostAmt = useMemo(() => chickPurch.reduce((s, r) => s + Number(r.price_per_chick || 0) * Number(r.quantity || 0), 0), [chickPurch])
 
   const feedCostAmt = useMemo(() => {
@@ -317,7 +327,8 @@ export default function TrialBalance() {
     const incItems = [
       { name: 'Chicken Sales Account', debit: 0, credit: chickenSalesAmt },
       { name: 'Goods Sales Account',   debit: 0, credit: goodsSalesAmt },
-      ...(ancillaryAmt > 0 ? [{ name: 'Ancillary Income Account', debit: 0, credit: ancillaryAmt }] : []),
+      ...(ancillaryAmt > 0 ? [{ name: 'Ancillary Income Account (Chicks)', debit: 0, credit: ancillaryAmt }] : []),
+      ...(ancillaryFeedMedAmt > 0 ? [{ name: 'Ancillary Income Account (Feed/Medicine)', debit: 0, credit: ancillaryFeedMedAmt }] : []),
     ].filter(i => i.credit > 0)
     if (incItems.length > 0) list.push({ code: 'INC', title: 'DIRECT INCOME', items: incItems })
 
@@ -399,7 +410,7 @@ export default function TrialBalance() {
     }
 
     return list
-  }, [chickenSalesAmt, goodsSalesAmt, ancillaryAmt, chickCostAmt, feedCostAmt, medCostAmt, otherFarmAmt, expByCategory, growingFeeAmt, vendorRows, supplierRows, farmExpRows, stockValue, farmRows, accountRows])
+  }, [chickenSalesAmt, goodsSalesAmt, ancillaryAmt, ancillaryFeedMedAmt, chickCostAmt, feedCostAmt, medCostAmt, otherFarmAmt, expByCategory, growingFeeAmt, vendorRows, supplierRows, farmExpRows, stockValue, farmRows, accountRows])
 
   const grandDebit  = useMemo(() => sections.reduce((s, sec) => s + sec.items.reduce((a, i) => a + i.debit,  0), 0), [sections])
   const grandCredit = useMemo(() => sections.reduce((s, sec) => s + sec.items.reduce((a, i) => a + i.credit, 0), 0), [sections])
