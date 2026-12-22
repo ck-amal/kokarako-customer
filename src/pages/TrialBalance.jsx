@@ -56,19 +56,18 @@ export default function TrialBalance() {
   const [expenses,       setExpenses]       = useState([])
   const [gfLedger,       setGfLedger]       = useState([])
   const [vendors,        setVendors]        = useState([])
-  const [allSales,       setAllSales]       = useState([])
-  const [allCollections, setAllCollections] = useState([])
   const [suppliers,      setSuppliers]      = useState([])
-  const [allProcurement, setAllProcurement] = useState([])
-  const [allSupPayments, setAllSupPayments] = useState([])
-  const [supplierExpenses, setSupplierExpenses] = useState([])
   const [accounts,       setAccounts]       = useState([])
-  const [transactions,   setTransactions]   = useState([])
   const [farms,          setFarms]          = useState([])
-  const [gfLedgerAll,    setGfLedgerAll]    = useState([])
-  const [gfAdvAll,       setGfAdvAll]       = useState([])
-  const [gfPayAll,       setGfPayAll]       = useState([])
   const [batchFarmMap,   setBatchFarmMap]   = useState({})
+  // Running balances (Customers/Supplier/Cash/Farm-Accounts), computed server-side from the
+  // full transaction history via RPC — one row per vendor/supplier/account/farm — instead of
+  // fetching every historical sales/collection/procurement/payment/transaction/growing-fee row
+  // and reducing it client-side, which grew without bound as each organization's history grows.
+  const [vendorBalances,   setVendorBalances]   = useState([])
+  const [supplierBalances, setSupplierBalances] = useState([])
+  const [accountBalances,  setAccountBalances]  = useState([])
+  const [farmGFBalances,   setFarmGFBalances]   = useState([])
   const [stockItems,        setStockItems]        = useState([])
 
   useEffect(() => {
@@ -123,35 +122,29 @@ export default function TrialBalance() {
       gfl = data || []
     }
 
-    // Balance sheet — cumulative up to `end`
+    // Balance sheet — cumulative up to `end`. The running balances (vendor/supplier/account/
+    // farm) are computed server-side via RPC (one row per entity) instead of fetching every
+    // historical sales/collection/procurement/payment/transaction/growing-fee row — see
+    // migration 059_trial_balance_balance_functions.sql.
     const [
-      { data: vs },   { data: aSales }, { data: aCollect },
-      { data: sups }, { data: aProc },  { data: aSupPay },
-      { data: accts },{ data: txns },
-      { data: fms },  { data: gfla },   { data: gfaa },   { data: gfpa },
+      { data: vs },   { data: vb },
+      { data: sups }, { data: sb },
+      { data: accts },{ data: ab },
+      { data: fms },  { data: fgb },
       { data: stockValuation },
     ] = await Promise.all([
       supabase.from('contacts').select('id, name').eq('organization_id', oid).eq('is_vendor', true).order('name'),
-      fetchAll(supabase.from('sales').select('vendor_id, total_amount, final_amount').eq('organization_id', oid).eq('status', 'confirmed').lte('date', end).order('id')),
-      fetchAll(supabase.from('cash_collection').select('vendor_id, amount_paid').eq('organization_id', oid).lte('date', end).order('id')),
+      supabase.rpc('get_vendor_balances', { p_organization_id: oid, p_as_of: end }),
       supabase.from('contacts').select('id, name, opening_balance').eq('organization_id', oid).eq('is_supplier', true).order('name'),
-      fetchAll(supabase.from('procurement').select('id, supplier_id, cost, is_return, item_name, quantity, cost_per_unit').eq('organization_id', oid).lte('date', end).order('id')),
-      fetchAll(supabase.from('supplier_payments').select('supplier_id, amount').eq('organization_id', oid).lte('payment_date', end).order('id')),
+      supabase.rpc('get_supplier_balances', { p_organization_id: oid, p_as_of: end }),
       supabase.from('accounts').select('id, name, type, opening_balance').eq('organization_id', oid).eq('is_active', true).order('name'),
-      fetchAll(supabase.from('transactions').select('account_id, transaction_type, amount').eq('organization_id', oid).lte('transaction_date', end).order('id')),
+      supabase.rpc('get_account_balances', { p_organization_id: oid, p_as_of: end }),
       supabase.from('farms').select('id, name').eq('organization_id', oid).order('name'),
-      fetchAll(supabase.from('growing_fee_ledger').select('farm_id, total_fee').eq('organization_id', oid).lte('created_at', end + 'T23:59:59Z').order('id')),
-      fetchAll(supabase.from('growing_fee_advances').select('farm_id, amount').eq('organization_id', oid).lte('payment_date', end).order('id')),
-      fetchAll(supabase.from('growing_fee_payments').select('farm_id, amount').eq('organization_id', oid).lte('payment_date', end).order('id')),
+      supabase.rpc('get_farm_growing_fee_balances', { p_organization_id: oid, p_as_of: end }),
       // Stock balance + value, both from FIFO/specific-lot procurement cost (not a moving
       // average) — same source as the Stock page for quantity, valued lot-by-lot for money.
       supabase.rpc('get_stock_lot_valuation', { p_organization_id: oid }),
     ])
-
-    // Expenses charged to a supplier as a liability — cumulative to `end`, same scope as
-    // allProcurement/allSupPayments below (supplier balance is a balance-sheet figure, not FY-period).
-    const { data: supExp } = await fetchAll(supabase.from('expenses').select('supplier_id, amount').eq('organization_id', oid).not('supplier_id', 'is', null).lte('date', end).order('id'))
-    setSupplierExpenses(supExp || [])
 
     setChickenSales(cs || [])
     setGoodsSales(gs || [])
@@ -161,17 +154,13 @@ export default function TrialBalance() {
     setExpenses(ex || [])
     setGfLedger(gfl)
     setVendors(vs || [])
-    setAllSales(aSales || [])
-    setAllCollections(aCollect || [])
+    setVendorBalances(vb || [])
     setSuppliers(sups || [])
-    setAllProcurement(aProc || [])
-    setAllSupPayments(aSupPay || [])
+    setSupplierBalances(sb || [])
     setAccounts(accts || [])
-    setTransactions(txns || [])
+    setAccountBalances(ab || [])
     setFarms(fms || [])
-    setGfLedgerAll(gfla || [])
-    setGfAdvAll(gfaa || [])
-    setGfPayAll(gfpa || [])
+    setFarmGFBalances(fgb || [])
     setBatchFarmMap(bfMap)
     setStockItems((stockValuation || []).map(b => ({
       item_name: b.item_name,
@@ -235,39 +224,23 @@ export default function TrialBalance() {
   const growingFeeAmt = useMemo(() => gfLedger.reduce((s, r) => s + Number(r.total_fee || 0), 0), [gfLedger])
 
   const vendorRows = useMemo(() => {
-    const salesMap = {}; const collectMap = {}
-    for (const s of allSales)       salesMap[s.vendor_id]   = (salesMap[s.vendor_id]   || 0) + Number(s.final_amount || s.total_amount)
-    for (const c of allCollections) collectMap[c.vendor_id] = (collectMap[c.vendor_id] || 0) + Number(c.amount_paid)
-    return vendors.map(v => ({ ...v, balance: (salesMap[v.id] || 0) - (collectMap[v.id] || 0) })).filter(v => Math.abs(v.balance) > 0.01)
-  }, [vendors, allSales, allCollections])
+    const balMap = Object.fromEntries(vendorBalances.map(b => [b.vendor_id, Number(b.balance)]))
+    return vendors.map(v => ({ ...v, balance: balMap[v.id] || 0 })).filter(v => Math.abs(v.balance) > 0.01)
+  }, [vendors, vendorBalances])
 
   const supplierRows = useMemo(() => {
-    const purchMap = {}; const payMap = {}
-    for (const p of allProcurement) {
-      // `cost` is already correctly signed by the procurement flow — negative for a
-      // return (see ReturnProcurementModal.jsx), positive for a normal purchase — so it's
-      // summed as-is. An earlier version of this also flipped the sign for is_return rows,
-      // which double-negated an already-negative return cost and made returns INCREASE the
-      // amount owed to the supplier instead of reducing it.
-      purchMap[p.supplier_id] = (purchMap[p.supplier_id] || 0) + Number(p.cost)
-    }
-    for (const p of allSupPayments) payMap[p.supplier_id] = (payMap[p.supplier_id] || 0) + Number(p.amount)
-    // Expenses charged to a supplier as a liability (no real cash movement) also add to what's owed
-    for (const e of supplierExpenses) {
-      purchMap[e.supplier_id] = (purchMap[e.supplier_id] || 0) + Number(e.amount || 0)
-    }
-    return suppliers.map(s => ({ ...s, balance: Number(s.opening_balance || 0) + (purchMap[s.id] || 0) - (payMap[s.id] || 0) })).filter(s => Math.abs(s.balance) > 0.01)
-  }, [suppliers, allProcurement, allSupPayments, supplierExpenses])
+    // `get_supplier_balances` sums procurement.cost (already correctly signed — negative for
+    // a return, see ReturnProcurementModal.jsx), minus supplier_payments, plus expenses charged
+    // to a supplier as a liability. opening_balance stays client-side (it lives on `contacts`,
+    // already fetched here, not worth a round trip of its own).
+    const balMap = Object.fromEntries(supplierBalances.map(b => [b.supplier_id, Number(b.balance)]))
+    return suppliers.map(s => ({ ...s, balance: Number(s.opening_balance || 0) + (balMap[s.id] || 0) })).filter(s => Math.abs(s.balance) > 0.01)
+  }, [suppliers, supplierBalances])
 
   const accountRows = useMemo(() => {
-    const txMap = {}
-    for (const t of transactions) {
-      if (!txMap[t.account_id]) txMap[t.account_id] = { in: 0, out: 0 }
-      if (t.transaction_type === 'in')  txMap[t.account_id].in  += Number(t.amount)
-      if (t.transaction_type === 'out') txMap[t.account_id].out += Number(t.amount)
-    }
-    return accounts.map(a => ({ ...a, balance: Number(a.opening_balance || 0) + (txMap[a.id]?.in || 0) - (txMap[a.id]?.out || 0) })).filter(a => Math.abs(a.balance) > 0.01)
-  }, [accounts, transactions])
+    const balMap = Object.fromEntries(accountBalances.map(b => [b.account_id, Number(b.balance)]))
+    return accounts.map(a => ({ ...a, balance: Number(a.opening_balance || 0) + (balMap[a.id] || 0) })).filter(a => Math.abs(a.balance) > 0.01)
+  }, [accounts, accountBalances])
 
   // Closing stock = real ledger balance (get_stock_lot_valuation RPC) valued at the specific
   // procurement lot(s) still remaining (FIFO), not a moving average — not the stock.quantity
@@ -278,14 +251,11 @@ export default function TrialBalance() {
   [stockItems])
 
   const farmRows = useMemo(() => {
-    const feeMap = {}; const advMap = {}; const payMap = {}
-    for (const r of gfLedgerAll) feeMap[r.farm_id] = (feeMap[r.farm_id] || 0) + Number(r.total_fee || 0)
-    for (const r of gfAdvAll)    advMap[r.farm_id] = (advMap[r.farm_id] || 0) + Number(r.amount || 0)
-    for (const r of gfPayAll)    payMap[r.farm_id] = (payMap[r.farm_id] || 0) + Number(r.amount || 0)
+    const balMap = Object.fromEntries(farmGFBalances.map(b => [b.farm_id, Number(b.balance)]))
     return farms
-      .map(f => ({ ...f, balance: (feeMap[f.id] || 0) - (advMap[f.id] || 0) - (payMap[f.id] || 0) }))
+      .map(f => ({ ...f, balance: balMap[f.id] || 0 }))
       .filter(f => Math.abs(f.balance) > 0.01)
-  }, [farms, gfLedgerAll, gfAdvAll, gfPayAll])
+  }, [farms, farmGFBalances])
 
   const farmExpRows = useMemo(() => {
     const farmMap = Object.fromEntries(farms.map(f => [f.id, f.name]))
