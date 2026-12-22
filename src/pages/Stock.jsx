@@ -107,7 +107,11 @@ function StockDrawer({ item, entries, procLots, lotsLoading, totalOut, refMeta, 
                     </thead>
                     <tbody className="divide-y divide-gray-50">
                       {procLots.map(lot => (
-                        <tr key={lot.id} className={lot.remaining <= 0 ? 'opacity-50' : ''}>
+                        <tr
+                          key={lot.id}
+                          onClick={() => { onClose(); navigate('/procurement', { state: { openProcurementId: lot.id } }) }}
+                          className={`cursor-pointer hover:bg-gray-50 ${lot.remaining <= 0 ? 'opacity-50' : ''}`}
+                        >
                           <td className="py-2.5 pr-3 text-gray-500 whitespace-nowrap text-xs">
                             {formatDate(lot.date, i18n.language)}
                           </td>
