@@ -700,12 +700,13 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
       brandQty[itemName] = (brandQty[itemName] || 0) + qty
     }
     for (const [name, qty] of Object.entries(brandQty)) {
-      await ledgerOut({
+      const { error: ledgerErr } = await ledgerOut({
         itemName: name, itemType: 'chick',
         quantity: qty, unit: 'birds',
         referenceType: 'batch', referenceId: batchId,
         date: batch.start_date, organizationId: organization?.id,
       })
+      if (ledgerErr) { setActionError(`${name}: ${ledgerErr.message}`); setSaving(false); return }
     }
 
     // Legacy stock table adjustment (only if count changed)

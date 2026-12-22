@@ -205,6 +205,7 @@ export default function DistributionModal({ farmId, initialBatchId, onClose, onS
   // ── Submit ────────────────────────────────────────────────────────────────
   async function handleSubmit(e) {
     e.preventDefault()
+    if (saving) return
     setError('')
 
     // Validate all lines using a running stock map so same-item duplicates catch correctly
@@ -279,11 +280,18 @@ export default function DistributionModal({ farmId, initialBatchId, onClose, onS
 
         if (distErr) { anyFailed = true; continue }
 
-        await ledgerOut({
+        const { error: ledgerErr } = await ledgerOut({
           itemName: item.name, itemType: typeName, quantity: qty, unit: item.unit,
           referenceType: 'distribution', referenceId: dist.id,
           date, organizationId: organization?.id,
         })
+        if (ledgerErr) {
+          // Stock changed since this form opened (e.g. another submission in the meantime) —
+          // roll back this distribution row rather than leave it orphaned with no stock movement.
+          await supabase.from('distributions').delete().eq('id', dist.id)
+          anyFailed = true
+          continue
+        }
 
         const isChick = typeName.includes('chick')
         if (isChick && batchId) {
@@ -317,7 +325,7 @@ export default function DistributionModal({ farmId, initialBatchId, onClose, onS
         }
       }
 
-      if (anyFailed) { setError(`Item ${i + 1}: some records failed to save`); setSaving(false); return }
+      if (anyFailed) { setError(`Item ${i + 1}: stock changed since this form was opened — refresh and try again`); setSaving(false); return }
 
       // Update central stock (account for same-item multiple lines)
       if (stockRow) {

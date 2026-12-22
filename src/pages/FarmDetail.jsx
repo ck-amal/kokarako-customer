@@ -264,7 +264,8 @@ function EditBatchModal({ batch, onClose, onSaved }) {
         if (diff < 0) {
           await ledgerIn({ itemName: lr.item_name, itemType: 'chick', quantity: absDiff, unit: 'birds', referenceType: 'batch_edit', referenceId: batch.id, date: batch.start_date, organizationId: organization?.id })
         } else {
-          await ledgerOut({ itemName: lr.item_name, itemType: 'chick', quantity: absDiff, unit: 'birds', referenceType: 'batch_edit', referenceId: batch.id, date: batch.start_date, organizationId: organization?.id })
+          const { error: ledgerErr } = await ledgerOut({ itemName: lr.item_name, itemType: 'chick', quantity: absDiff, unit: 'birds', referenceType: 'batch_edit', referenceId: batch.id, date: batch.start_date, organizationId: organization?.id })
+          if (ledgerErr) { setError(`${lr.item_name}: ${ledgerErr.message}`); setSaving(false); return }
         }
 
         // Adjust stock cache
@@ -384,7 +385,8 @@ function EditChickPlacementModal({ cp, onClose, onSaved }) {
         if (diff < 0) {
           await ledgerIn({ itemName: lr.item_name, itemType: 'chick', quantity: absDiff, unit: 'birds', referenceType: 'batch_edit', referenceId: cp.batch_id, date: cp.batchObj?.start_date, organizationId: organization?.id })
         } else {
-          await ledgerOut({ itemName: lr.item_name, itemType: 'chick', quantity: absDiff, unit: 'birds', referenceType: 'batch_edit', referenceId: cp.batch_id, date: cp.batchObj?.start_date, organizationId: organization?.id })
+          const { error: ledgerErr } = await ledgerOut({ itemName: lr.item_name, itemType: 'chick', quantity: absDiff, unit: 'birds', referenceType: 'batch_edit', referenceId: cp.batch_id, date: cp.batchObj?.start_date, organizationId: organization?.id })
+          if (ledgerErr) { setError(`${lr.item_name}: ${ledgerErr.message}`); setSaving(false); return }
         }
 
         const { data: stockRow } = await supabase.from('stock')

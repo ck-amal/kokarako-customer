@@ -146,7 +146,7 @@ export default function ReturnProcurementModal({ group, onClose, onSaved }) {
       if (stockErr) { setError(stockErr.message); setSaving(false); return }
 
       // Stock ledger: record as an outflow
-      await ledgerOut({
+      const { error: ledgerErr } = await ledgerOut({
         itemName:       item.item_name,
         itemType:       item.type,
         quantity:       returnQty,
@@ -156,6 +156,14 @@ export default function ReturnProcurementModal({ group, onClose, onSaved }) {
         date:           returnDate,
         organizationId: organization.id,
       })
+      if (ledgerErr) {
+        // Roll back this item's return — stock changed since this form opened
+        await supabase.from('stock').update({ quantity: Number(stockRow.quantity) }).eq('id', stockRow.id)
+        await supabase.from('procurement').delete().eq('id', inserted.id)
+        setError(`${item.item_name}: ${ledgerErr.message}`)
+        setSaving(false)
+        return
+      }
     }
 
     onSaved()

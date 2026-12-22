@@ -209,12 +209,17 @@ export default function NewBatchModal({ farmId, farms = [], initialFarmId, onClo
       brandQty[lotItemName] = (brandQty[lotItemName] || 0) + qty
     }
     for (const [name, qty] of Object.entries(brandQty)) {
-      await ledgerOut({
+      const { error: ledgerErr } = await ledgerOut({
         itemName: name, itemType: 'chick',
         quantity: qty, unit: 'birds',
         referenceType: 'batch', referenceId: inserted.id,
         date: form.start_date, organizationId: organization?.id,
       })
+      if (ledgerErr) {
+        setError(`${name}: ${ledgerErr.message}`)
+        setSaving(false)
+        return
+      }
       // Keep stock cache in sync — procurement adds to it, batch placement must subtract
       const { data: stockRow } = await supabase
         .from('stock')
