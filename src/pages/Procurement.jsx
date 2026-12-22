@@ -1153,6 +1153,11 @@ export default function Procurement() {
   const currentPage   = Math.min(page, totalPages)
   const pagedGroups   = visibleGroups.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
   const viewRow       = viewRowId ? records.find(r => r.id === viewRowId) : null
+  // Same grouping function the table uses, built from the full `records` (not the current
+  // date-filtered `visible`/`visibleGroups`) so the Return button works even when the viewer
+  // was opened via a deep link (e.g. from Stock's Procurement Breakdown) to a record outside
+  // the page's current date filter.
+  const viewGroup     = viewRow ? groupProcurements(records.filter(r => (r.purchase_group_id || r.id) === (viewRow.purchase_group_id || viewRow.id)))[0] : null
 
   return (
     <div>
@@ -1451,46 +1456,101 @@ export default function Procurement() {
           attachments={attByRow[viewRowId] || []}
           title={viewRow.item_name}
           header={
-            <div className="rounded-lg bg-gray-50 border border-gray-100 px-4 py-3 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 text-sm">
-              <div>
-                <span className="text-gray-400 text-xs block mb-0.5">{t('procurement.itemType')}</span>
-                <TypeBadge type={viewRow.item_type_name?.toLowerCase() ?? viewRow.type} />
-              </div>
-              <div>
-                <span className="text-gray-400 text-xs block mb-0.5">{t('procurement.quantity')}</span>
-                {Number(viewRow.quantity).toLocaleString('en-IN')} {viewRow.unit}
-              </div>
-              <div>
-                <span className="text-gray-400 text-xs block mb-0.5">{t('procurement.totalCost')}</span>
-                <span className="font-semibold text-gray-800">{formatCurrency(viewRow.cost)}</span>
-              </div>
-              <div>
-                <span className="text-gray-400 text-xs block mb-0.5">{t('procurement.supplier')}</span>
-                {viewRow.contacts?.name || '—'}
-              </div>
-              <div>
-                <span className="text-gray-400 text-xs block mb-0.5">{t('common.date')}</span>
-                {formatDate(viewRow.date, i18n.language)}
-              </div>
-              {viewRow.cost_per_unit != null && (
+            <>
+              <div className="rounded-lg bg-gray-50 border border-gray-100 px-4 py-3 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 text-sm">
                 <div>
-                  <span className="text-gray-400 text-xs block mb-0.5">{t('procurement.costPerUnit')}</span>
-                  {formatCurrency(viewRow.cost_per_unit)}
+                  <span className="text-gray-400 text-xs block mb-0.5">{t('procurement.itemType')}</span>
+                  <TypeBadge type={viewRow.item_type_name?.toLowerCase() ?? viewRow.type} />
                 </div>
-              )}
-              {viewRow.invoice_number && (
                 <div>
-                  <span className="text-gray-400 text-xs block mb-0.5">Invoice No.</span>
-                  {viewRow.invoice_number}
+                  <span className="text-gray-400 text-xs block mb-0.5">{t('procurement.quantity')}</span>
+                  {Number(viewRow.quantity).toLocaleString('en-IN')} {viewRow.unit}
+                </div>
+                <div>
+                  <span className="text-gray-400 text-xs block mb-0.5">{t('procurement.totalCost')}</span>
+                  <span className="font-semibold text-gray-800">{formatCurrency(viewRow.cost)}</span>
+                </div>
+                <div>
+                  <span className="text-gray-400 text-xs block mb-0.5">{t('procurement.supplier')}</span>
+                  {viewRow.contacts?.name || '—'}
+                </div>
+                <div>
+                  <span className="text-gray-400 text-xs block mb-0.5">{t('common.date')}</span>
+                  {formatDate(viewRow.date, i18n.language)}
+                </div>
+                {viewRow.cost_per_unit != null && (
+                  <div>
+                    <span className="text-gray-400 text-xs block mb-0.5">{t('procurement.costPerUnit')}</span>
+                    {formatCurrency(viewRow.cost_per_unit)}
+                  </div>
+                )}
+                {viewRow.invoice_number && (
+                  <div>
+                    <span className="text-gray-400 text-xs block mb-0.5">Invoice No.</span>
+                    {viewRow.invoice_number}
+                  </div>
+                )}
+                {viewRow.notes && (
+                  <div className="col-span-2 sm:col-span-3">
+                    <span className="text-gray-400 text-xs block mb-0.5">{t('common.notes')}</span>
+                    {viewRow.notes}
+                  </div>
+                )}
+              </div>
+              {/* Same Edit/Delete/Return actions as the table row — same handlers and state,
+                  just closing this viewer first so only one modal is ever open at a time. */}
+              {(canEdit || canDelete) && (
+                <div className="mt-3 flex items-center gap-1.5">
+                  {!viewRow.is_return ? (
+                    <>
+                      {canEdit && (
+                        <button
+                          onClick={() => { setViewRowId(null); handleEditClick(viewRow) }}
+                          className="rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 transition"
+                        >
+                          Edit
+                        </button>
+                      )}
+                      {canEdit && !viewGroup?.is_return_group && viewGroup?.supplier_id && (
+                        <button
+                          onClick={() => { setViewRowId(null); setReturningGroup(viewGroup) }}
+                          className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 transition"
+                        >
+                          Return
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          onClick={() => { setViewRowId(null); setDeletingProc(viewRow); setDeleteConfirmText(''); setDeleteError('') }}
+                          className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-500 hover:bg-red-50 transition"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      {canEdit && (
+                        <button
+                          onClick={() => { setViewRowId(null); setEditingReturn(viewRow) }}
+                          className="rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 transition"
+                        >
+                          Edit
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          onClick={() => { setViewRowId(null); setDeletingReturn(viewRow); setDeletingReturnErr('') }}
+                          className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-500 hover:bg-red-50 transition"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </>
+                  )}
                 </div>
               )}
-              {viewRow.notes && (
-                <div className="col-span-2 sm:col-span-3">
-                  <span className="text-gray-400 text-xs block mb-0.5">{t('common.notes')}</span>
-                  {viewRow.notes}
-                </div>
-              )}
-            </div>
+            </>
           }
           canDelete={canEdit}
           onClose={() => setViewRowId(null)}
