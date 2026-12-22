@@ -244,8 +244,12 @@ export default function TrialBalance() {
   const supplierRows = useMemo(() => {
     const purchMap = {}; const payMap = {}
     for (const p of allProcurement) {
-      const sign = p.is_return ? -1 : 1
-      purchMap[p.supplier_id] = (purchMap[p.supplier_id] || 0) + sign * Number(p.cost)
+      // `cost` is already correctly signed by the procurement flow — negative for a
+      // return (see ReturnProcurementModal.jsx), positive for a normal purchase — so it's
+      // summed as-is. An earlier version of this also flipped the sign for is_return rows,
+      // which double-negated an already-negative return cost and made returns INCREASE the
+      // amount owed to the supplier instead of reducing it.
+      purchMap[p.supplier_id] = (purchMap[p.supplier_id] || 0) + Number(p.cost)
     }
     for (const p of allSupPayments) payMap[p.supplier_id] = (payMap[p.supplier_id] || 0) + Number(p.amount)
     // Expenses charged to a supplier as a liability (no real cash movement) also add to what's owed
