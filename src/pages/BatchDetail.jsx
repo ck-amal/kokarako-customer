@@ -1648,6 +1648,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
           { label: t('batches.daysElapsed'),  value: t('batches.dayCount', { day: elapsed }),             bg: isOverdue ? '#fef2f2' : isApproaching ? '#fffbeb' : 'var(--surface-2)', color: isOverdue ? '#dc2626' : isApproaching ? '#d97706' : 'var(--text)' },
           { label: isActive ? t('batches.toHarvest') : t('batches.totalDays'), value: isActive ? (daysToHarvest < 0 ? t('batches.daysOverdue', { days: Math.abs(daysToHarvest) }) : `${daysToHarvest}d`) : `${elapsed}d`, bg: 'var(--surface-2)', color: 'var(--text-muted)' },
           { label: t('batches.distributions'), value: distributions.length,                               bg: 'var(--surface-2)', color: 'var(--text-muted)' },
+          { label: t('batches.feedBags'),      value: feedBags.toLocaleString('en-IN'),                    bg: 'var(--surface-2)', color: 'var(--text-muted)' },
         ].map(card => (
           <div key={card.label}
             style={{ backgroundColor: card.bg, borderColor: 'var(--border)' }}
