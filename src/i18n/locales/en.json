@@ -247,6 +247,7 @@
     "totalExpenses": "Total Expenses",
     "grossProfit": "Gross Profit",
     "profitMargin": "Profit Margin",
+    "productionCostPerKg": "Production Cost / kg",
     "pendingFeeCalc": "Pending — calculated at batch close",
     "daysElapsed": "Days Elapsed",
     "setMortality": "Set Mortality",

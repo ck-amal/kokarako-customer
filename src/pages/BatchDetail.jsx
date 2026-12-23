@@ -1224,6 +1224,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   const totalExpenses        = chickCost + feedCost + medCost + growingFee + feedAncillaryCost + medAncillaryCost + generalExpensesTotal
   const profit               = revenue + ancillaryProfit - totalExpenses
   const margin        = revenue > 0 ? (profit / revenue) * 100 : 0
+  const productionCostPerKg = (!isActive && totalKgSold > 0) ? totalExpenses / totalKgSold : null
 
   // Feed & medicine summaries from distributions
   const feedBags = distributions.filter(d => d.type === 'feed').reduce((s, d) => s + Number(d.quantity || 0), 0)
@@ -1715,6 +1716,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
               { label: t('batches.totalExpenses'), value: formatCurrency(totalExpenses),                               color: '#dc2626', bold: true },
               { label: t('batches.grossProfit'),   value: (profit < 0 ? '−' : '') + formatCurrency(Math.abs(profit)), color: profit >= 0 ? '#15803d' : '#dc2626', bold: true },
               { label: t('batches.profitMargin'),  value: `${margin.toFixed(1)}%`,                                    color: margin >= 0 ? '#15803d' : '#dc2626', bold: false },
+              ...(productionCostPerKg != null ? [{ label: t('batches.productionCostPerKg'), value: `₹${productionCostPerKg.toFixed(2)}/kg`, color: 'var(--text)', bold: true }] : []),
             ]
 
             // Build return detail map per distribution: { returnCredit, handlingCharges, returnedQty, unit }
