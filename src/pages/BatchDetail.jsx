@@ -1716,7 +1716,6 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
               { label: t('batches.totalExpenses'), value: formatCurrency(totalExpenses),                               color: '#dc2626', bold: true },
               { label: t('batches.grossProfit'),   value: (profit < 0 ? '−' : '') + formatCurrency(Math.abs(profit)), color: profit >= 0 ? '#15803d' : '#dc2626', bold: true },
               { label: t('batches.profitMargin'),  value: `${margin.toFixed(1)}%`,                                    color: margin >= 0 ? '#15803d' : '#dc2626', bold: false },
-              ...(productionCostPerKg != null ? [{ label: t('batches.productionCostPerKg'), value: `₹${productionCostPerKg.toFixed(2)}/kg`, color: 'var(--text)', bold: true }] : []),
             ]
 
             // Build return detail map per distribution: { returnCredit, handlingCharges, returnedQty, unit }
@@ -1835,6 +1834,19 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
               </div>
             )
           })()}
+        </div>
+      )}
+
+      {/* ── Production Cost / kg ──────────────────────────────────────── */}
+      {canViewFinancials && productionCostPerKg != null && (
+        <div style={{ backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }} className="rounded-xl border shadow-sm p-5 flex items-center justify-between">
+          <div>
+            <p style={{ color: '#1d4ed8' }} className="text-xs font-semibold uppercase tracking-wide">{t('batches.productionCostPerKg')}</p>
+            <p style={{ color: '#1e3a8a' }} className="text-3xl font-extrabold mt-1">₹{productionCostPerKg.toFixed(2)}<span className="text-base font-semibold">/kg</span></p>
+          </div>
+          <p style={{ color: '#1d4ed8' }} className="text-xs text-right max-w-[45%]">
+            {formatCurrency(totalExpenses)} ÷ {totalKgSold.toLocaleString('en-IN')} kg
+          </p>
         </div>
       )}
 
