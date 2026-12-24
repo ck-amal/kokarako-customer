@@ -56,11 +56,18 @@ const DATE_PRESETS = [
 // don't end up on the page — same technique as TrialBalance.jsx.
 const PRINT_STYLE = `
 @media print {
+  @page { size: landscape; margin: 12mm 10mm; }
   body * { visibility: hidden !important; }
   #sales-print-area, #sales-print-area * { visibility: visible !important; }
   #sales-print-area { position: absolute; top: 0; left: 0; width: 100%; }
   .no-print { display: none !important; }
   #sales-print-area .no-print-cell { display: none !important; }
+  /* The on-screen table relies on horizontal scroll (min-w + overflow-x-auto) to fit
+     every column — print has no scrolling, so that just clips the rightmost columns
+     off the page. Force it back to the page width and shrink it to fit instead. */
+  #sales-print-area .overflow-x-auto { overflow: visible !important; }
+  #sales-print-area table { width: 100% !important; min-width: 0 !important; }
+  #sales-print-area th, #sales-print-area td { padding: 4px 8px !important; font-size: 11px !important; }
 }
 `
 
