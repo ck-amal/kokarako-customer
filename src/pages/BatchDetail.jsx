@@ -1199,6 +1199,8 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   // Financial
   const revenue      = sales.filter(r => r.status === 'confirmed').reduce((s, r) => s + Number((r.final_amount ?? r.total_amount) || 0), 0)
   const totalKgSold  = sales.filter(r => r.status === 'confirmed').reduce((s, r) => s + Number(r.kg_sold || 0), 0)
+  const totalChickenSold  = sales.filter(r => r.status === 'confirmed').reduce((s, r) => s + Number(r.chicken_count || 0), 0)
+  const avgWeightPerBird  = totalChickenSold > 0 ? totalKgSold / totalChickenSold : null
 
   // Return credits keyed by distribution_id for per-row net display
   const returnCostByDist = {}
@@ -1370,11 +1372,12 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   </div>
 
   <h2>Batch Overview</h2>
-  <div class="meta-grid">
+  <div class="meta-grid" style="grid-template-columns: repeat(${avgWeightPerBird != null ? 5 : 4}, 1fr)">
     <div class="meta-card"><div class="label">Chicks Placed</div><div class="value green">${fmtNum(batch.chick_count)}</div></div>
     <div class="meta-card"><div class="label">Alive</div><div class="value green">${fmtNum(alive)}</div></div>
     <div class="meta-card"><div class="label">Mortality</div><div class="value red">${fmtNum(batch.mortality_count || 0)}</div></div>
     <div class="meta-card"><div class="label">Days Elapsed</div><div class="value">${elapsed}d</div></div>
+    ${avgWeightPerBird != null ? `<div class="meta-card"><div class="label">Avg Weight / Bird</div><div class="value">${avgWeightPerBird.toFixed(2)} kg</div></div>` : ''}
   </div>
 
   <h2>Financial Summary</h2>
@@ -1650,6 +1653,9 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
           { label: isActive ? t('batches.toHarvest') : t('batches.totalDays'), value: isActive ? (daysToHarvest < 0 ? t('batches.daysOverdue', { days: Math.abs(daysToHarvest) }) : `${daysToHarvest}d`) : `${elapsed}d`, bg: 'var(--surface-2)', color: 'var(--text-muted)' },
           { label: t('batches.distributions'), value: distributions.length,                               bg: 'var(--surface-2)', color: 'var(--text-muted)' },
           { label: t('batches.feedBags'),      value: feedBags.toLocaleString('en-IN'),                    bg: 'var(--surface-2)', color: 'var(--text-muted)' },
+          ...(avgWeightPerBird != null
+            ? [{ label: t('batches.avgWeight'), value: `${avgWeightPerBird.toFixed(2)} kg`, bg: 'var(--surface-2)', color: 'var(--text-muted)' }]
+            : []),
         ].map(card => (
           <div key={card.label}
             style={{ backgroundColor: card.bg, borderColor: 'var(--border)' }}
