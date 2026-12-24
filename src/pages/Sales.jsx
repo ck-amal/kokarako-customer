@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
@@ -16,6 +16,53 @@ function batchLabel(batch, i18nLanguage) {
 
 const STATUS_STYLE = { pending: 'bg-amber-100 text-amber-700', confirmed: 'bg-green-100 text-green-700' }
 const STATUS_LABEL = { pending: 'Pending', confirmed: 'Confirmed' }
+
+// ─── Date range presets ────────────────────────────────────────────────────────
+
+function startOfWeek(d) {
+  const day = d.getDay()
+  const diff = (day === 0 ? -6 : 1) - day // shift to Monday
+  const monday = new Date(d)
+  monday.setDate(d.getDate() + diff)
+  return monday
+}
+
+function weekRange() {
+  const monday = startOfWeek(new Date())
+  const sunday = new Date(monday)
+  sunday.setDate(monday.getDate() + 6)
+  return { start: monday.toISOString().slice(0, 10), end: sunday.toISOString().slice(0, 10) }
+}
+
+function monthRange() {
+  const now = new Date()
+  const start = new Date(now.getFullYear(), now.getMonth(), 1)
+  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0)
+  return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) }
+}
+
+function yearRange() {
+  const now = new Date()
+  return { start: `${now.getFullYear()}-01-01`, end: `${now.getFullYear()}-12-31` }
+}
+
+const DATE_PRESETS = [
+  { key: 'week',  label: 'This Week',  fn: weekRange },
+  { key: 'month', label: 'This Month', fn: monthRange },
+  { key: 'year',  label: 'This Year',  fn: yearRange },
+]
+
+// Hides everything except the print area when printing, so the sidebar/nav/filters
+// don't end up on the page — same technique as TrialBalance.jsx.
+const PRINT_STYLE = `
+@media print {
+  body * { visibility: hidden !important; }
+  #sales-print-area, #sales-print-area * { visibility: visible !important; }
+  #sales-print-area { position: absolute; top: 0; left: 0; width: 100%; }
+  .no-print { display: none !important; }
+  #sales-print-area .no-print-cell { display: none !important; }
+}
+`
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 
@@ -35,6 +82,8 @@ export default function Sales() {
   const [showChicken,   setShowChicken]   = useState(false)
   const [showGoods,     setShowGoods]     = useState(false)
   const [editingSale,   setEditingSale]   = useState(null)
+  const [activePreset,  setActivePreset]  = useState('all') // 'all' | 'week' | 'month' | 'year' | 'custom'
+  const [dateRange,     setDateRange]     = useState(null)  // { start, end } or null for 'all'
 
   async function fetchData() {
     setLoading(true)
@@ -106,6 +155,23 @@ export default function Sales() {
     else setShowGoods(true)
   }
 
+  function applyDatePreset(preset) {
+    setActivePreset(preset.key)
+    setDateRange(preset.fn())
+  }
+  function clearDateFilter() {
+    setActivePreset('all')
+    setDateRange(null)
+  }
+  function setCustomStart(v) {
+    setActivePreset('custom')
+    setDateRange(r => ({ start: v, end: r?.end || v }))
+  }
+  function setCustomEnd(v) {
+    setActivePreset('custom')
+    setDateRange(r => ({ start: r?.start || v, end: v }))
+  }
+
   // Revenue this month (confirmed only)
   const now = new Date()
   const thisMonthRevenue = sales
@@ -117,10 +183,26 @@ export default function Sales() {
 
   const monthLabel = now.toLocaleDateString(i18n.language === 'ml' ? 'ml-IN' : 'en-IN', { month: 'long', year: 'numeric' })
 
+  // Sales shown in the table + printed report, scoped to the selected date range (or all, if none picked)
+  const filteredSales = useMemo(() => {
+    if (!dateRange) return sales
+    return sales.filter(s => s.date >= dateRange.start && s.date <= dateRange.end)
+  }, [sales, dateRange])
+
+  const confirmedTotal = useMemo(() =>
+    filteredSales.filter(s => s.status === 'confirmed').reduce((sum, s) => sum + Number((s.final_amount ?? s.total_amount) || 0), 0),
+  [filteredSales])
+
+  const periodLabel = dateRange
+    ? `${formatDate(dateRange.start, i18n.language)} – ${formatDate(dateRange.end, i18n.language)}`
+    : 'All Time'
+
   return (
-    <div>
+    <>
+      <style>{PRINT_STYLE}</style>
+      <div>
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="no-print flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-800">{t('sales.title')}</h1>
           <p className="text-sm text-gray-500 mt-0.5">Record and track all sales</p>
@@ -145,7 +227,7 @@ export default function Sales() {
       </div>
 
       {/* Revenue this month */}
-      <div className="bg-gradient-to-r from-amber-500 to-amber-400 rounded-2xl px-6 py-5 mb-6 shadow-sm flex items-center justify-between">
+      <div className="no-print bg-gradient-to-r from-amber-500 to-amber-400 rounded-2xl px-6 py-5 mb-6 shadow-sm flex items-center justify-between">
         <div>
           <p className="text-sm text-amber-100 font-medium">{t('sales.totalRevenue')} — {monthLabel}</p>
           <p className="text-3xl font-bold text-white mt-0.5">
@@ -155,13 +237,50 @@ export default function Sales() {
         <span className="text-5xl opacity-30">💰</span>
       </div>
 
+      {/* Date range filter + print */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-gray-100 shadow-sm px-5 py-4 mb-6">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button onClick={clearDateFilter}
+            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition border ${
+              activePreset === 'all' ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+            }`}>
+            All
+          </button>
+          {DATE_PRESETS.map(p => (
+            <button key={p.key} onClick={() => applyDatePreset(p)}
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition border ${
+                activePreset === p.key ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+              }`}>
+              {p.label}
+            </button>
+          ))}
+          <span className="text-gray-300 text-xs">|</span>
+          <input type="date" value={dateRange?.start || ''} onChange={e => setCustomStart(e.target.value)}
+            className="rounded-lg border border-gray-200 px-2 py-1 text-xs" />
+          <span className="text-gray-400 text-xs">to</span>
+          <input type="date" value={dateRange?.end || ''} onChange={e => setCustomEnd(e.target.value)}
+            className="rounded-lg border border-gray-200 px-2 py-1 text-xs" />
+        </div>
+        <button onClick={() => window.print()}
+          className="flex items-center gap-2 px-4 py-2 rounded-lg bg-gray-800 text-white text-sm font-semibold hover:bg-gray-700 transition">
+          🖨️ Print
+        </button>
+      </div>
+
       {/* Sales table */}
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+      <div id="sales-print-area" className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        {/* Print-only header */}
+        <div className="hidden print:block px-6 py-4 border-b border-gray-200">
+          <p className="text-xl font-extrabold text-gray-900">{organization?.name || 'Organization'}</p>
+          <p className="text-base font-bold text-gray-700 mt-1">Sales Report — {periodLabel}</p>
+          <p className="text-xs text-gray-400 mt-1">Generated {formatDate(new Date().toISOString().slice(0, 10), i18n.language)}</p>
+        </div>
+
         {loading ? (
           <div className="flex items-center justify-center py-20">
             <div className="h-8 w-8 rounded-full border-4 border-amber-400 border-t-transparent animate-spin" />
           </div>
-        ) : sales.length === 0 ? (
+        ) : filteredSales.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-gray-400">
             <span className="text-5xl mb-3">📦</span>
             <p className="text-sm font-medium">{t('sales.noSales')}</p>
@@ -179,11 +298,11 @@ export default function Sales() {
                 <th className="px-5 py-3 text-right">Unit Price</th>
                 <th className="px-5 py-3 text-right">{t('common.total')}</th>
                 <th className="px-5 py-3 text-center">Status</th>
-                <th className="w-8 px-5 py-3"></th>
+                <th className="no-print-cell w-8 px-5 py-3"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
-              {sales.map(s => {
+              {filteredSales.map(s => {
                 const isGoods = s.sale_type === 'goods'
                 const unitPrice = Number(s.price_per_kg || 0)
                 return (
@@ -230,7 +349,7 @@ export default function Sales() {
                         {STATUS_LABEL[s.status] || s.status}
                       </span>
                       {canManage && (
-                        <div className="flex gap-1.5 justify-center mt-2 flex-wrap">
+                        <div className="no-print-cell flex gap-1.5 justify-center mt-2 flex-wrap">
                           {s.status === 'pending' && !isGoods && (
                             <button onClick={() => confirmSale(s)}
                               className="rounded-md bg-green-600 hover:bg-green-700 px-2 py-1 text-[11px] font-semibold text-white transition">Confirm</button>
@@ -244,7 +363,7 @@ export default function Sales() {
                         </div>
                       )}
                     </td>
-                    <td className="px-5 py-4">
+                    <td className="no-print-cell px-5 py-4">
                       <AuditInfo createdByName={s.created_by_name} createdAt={s.created_at} updatedByName={s.updated_by_name} updatedAt={s.updated_at} confirmedByName={s.confirmed_by_name} confirmedAt={s.confirmed_at} />
                     </td>
                   </tr>
@@ -257,7 +376,7 @@ export default function Sales() {
                   {t('common.total')} (confirmed)
                 </td>
                 <td className="px-5 py-3 text-right font-bold text-gray-800">
-                  {formatCurrency(sales.filter(s => s.status === 'confirmed').reduce((sum, s) => sum + Number((s.final_amount ?? s.total_amount) || 0), 0))}
+                  {formatCurrency(confirmedTotal)}
                 </td>
                 <td colSpan={2} />
               </tr>
@@ -303,6 +422,7 @@ export default function Sales() {
           onSaved={() => { setEditingSale(null); fetchData() }}
         />
       )}
-    </div>
+      </div>
+    </>
   )
 }
