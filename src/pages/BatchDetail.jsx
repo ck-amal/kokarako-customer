@@ -1229,8 +1229,8 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   const productionCostPerKg = (!isActive && totalKgSold > 0) ? totalExpenses / totalKgSold : null
 
   // Feed & medicine summaries from distributions
-  const feedBags = distributions.filter(d => d.type === 'feed').reduce((s, d) => s + Number(d.quantity || 0), 0)
-  const medQty   = distributions.filter(d => d.type === 'medicine').reduce((s, d) => s + Number(d.quantity || 0), 0)
+  const feedBags = distributions.filter(d => d.type === 'feed').reduce((s, d) => s + Math.max(0, Number(d.quantity || 0) - Number(d.returned_quantity || 0)), 0)
+  const medQty   = distributions.filter(d => d.type === 'medicine').reduce((s, d) => s + Math.max(0, Number(d.quantity || 0) - Number(d.returned_quantity || 0)), 0)
 
   // Timeline events (sorted oldest → newest)
   const timelineEvents = [
