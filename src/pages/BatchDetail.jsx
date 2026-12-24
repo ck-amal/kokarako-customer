@@ -1482,6 +1482,16 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   <table>
     <thead><tr><th>Date</th><th>Vendor</th><th style="text-align:right">Birds</th><th style="text-align:right">Weight</th><th style="text-align:right">Rate</th><th style="text-align:right">Amount</th><th>Status</th></tr></thead>
     <tbody>${salesRows}</tbody>
+    <tfoot>
+      <tr style="font-weight:700;border-top:2px solid #111">
+        <td colspan="2" style="text-align:right">Total (confirmed)</td>
+        <td style="text-align:right">${fmtNum(totalChickenSold)}</td>
+        <td style="text-align:right">${fmtNum(totalKgSold)} kg</td>
+        <td></td>
+        <td style="text-align:right">${fmt(revenue)}</td>
+        <td></td>
+      </tr>
+    </tfoot>
   </table>` : ''}
 
   <div class="footer">Kokarako Poultry Management &nbsp;·&nbsp; ${organization?.name || ''} &nbsp;·&nbsp; Generated ${today}</div>
