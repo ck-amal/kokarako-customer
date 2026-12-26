@@ -8,6 +8,17 @@ import { useAuth } from '../contexts/AuthContext'
 import AuditInfo from '../components/AuditInfo'
 import ReturnProcurementModal from '../components/ReturnProcurementModal'
 
+// Hides everything except the print area when printing — same technique as Sales.jsx.
+const PRINT_STYLE = `
+@media print {
+  @page { size: landscape; margin: 12mm 10mm; }
+  body * { visibility: hidden !important; }
+  #supplier-print-area, #supplier-print-area * { visibility: visible !important; }
+  #supplier-print-area { position: absolute; top: 0; left: 0; width: 100%; }
+  .no-print { display: none !important; }
+}
+`
+
 // ─── Purchase group helpers ───────────────────────────────────────────────────
 
 function groupByPurchaseGroup(procurements) {
@@ -275,7 +286,7 @@ function PurchasesTab({ procurements, totalPaid, canEdit, onReturn }) {
   return (
     <div>
       {/* Filter pills */}
-      <div className="flex items-center gap-2 mb-4 flex-wrap">
+      <div className="no-print flex items-center gap-2 mb-4 flex-wrap">
         {['All', 'Unpaid', 'Partial', 'Paid', 'Credit'].map(s => (
           <button key={s} onClick={() => setStatusFilter(s)}
             className={`rounded-full px-4 py-1.5 text-xs font-semibold transition border ${
@@ -327,7 +338,7 @@ function PurchasesTab({ procurements, totalPaid, canEdit, onReturn }) {
                   {canEdit && !group.is_return_group && onReturn && group.items.some(r => r.supplier_id) && (
                     <button
                       onClick={() => onReturn({ ...group, supplierName: procurements[0]?.contacts?.name || '—' })}
-                      className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 transition"
+                      className="no-print rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 transition"
                     >
                       Return
                     </button>
@@ -601,10 +612,14 @@ export default function SupplierDetail() {
   const TABS = [t('suppliers.purchases'), t('suppliers.payments'), t('suppliers.ledger')]
   const TAB_KEYS = ['Purchases', 'Payments', 'Ledger']
 
+  const printableTab = activeTab === 'Purchases' || activeTab === 'Ledger'
+
   return (
+    <>
+    <style>{PRINT_STYLE}</style>
     <div>
       {/* Header */}
-      <div className="flex items-start justify-between mb-6 gap-4">
+      <div className="no-print flex items-start justify-between mb-6 gap-4">
         <div>
           <button
             onClick={() => navigate('/suppliers')}
@@ -687,37 +702,55 @@ export default function SupplierDetail() {
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 border-b border-gray-200 mb-5">
-        {TABS.map((tab, idx) => (
-          <button
-            key={TAB_KEYS[idx]}
-            onClick={() => setActiveTab(TAB_KEYS[idx])}
-            className={`px-4 py-2.5 text-sm font-semibold transition border-b-2 -mb-px ${
-              activeTab === TAB_KEYS[idx]
-                ? 'border-amber-500 text-amber-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            {tab}
+      <div className="no-print flex items-center justify-between gap-3 border-b border-gray-200 mb-5">
+        <div className="flex items-center gap-1">
+          {TABS.map((tab, idx) => (
+            <button
+              key={TAB_KEYS[idx]}
+              onClick={() => setActiveTab(TAB_KEYS[idx])}
+              className={`px-4 py-2.5 text-sm font-semibold transition border-b-2 -mb-px ${
+                activeTab === TAB_KEYS[idx]
+                  ? 'border-amber-500 text-amber-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
+        {printableTab && (
+          <button onClick={() => window.print()}
+            className="mb-2 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-gray-800 text-white text-xs font-semibold hover:bg-gray-700 transition">
+            🖨️ Print
           </button>
-        ))}
+        )}
       </div>
 
       {/* Tab content */}
-      {activeTab === 'Purchases' && (
-        <PurchasesTab
-          procurements={procurements}
-          totalPaid={totalPaid}
-          canEdit={canEdit}
-          onReturn={group => setReturningGroup({ ...group, supplierName: supplier?.name || '—' })}
-        />
-      )}
-      {activeTab === 'Payments' && (
-        <PaymentsTab payments={payments} />
-      )}
-      {activeTab === 'Ledger' && (
-        <LedgerTab procurements={procurements} payments={payments} expenseLiabilities={expenseLiabilities} />
-      )}
+      <div id="supplier-print-area">
+        {printableTab && (
+          <div className="hidden print:block mb-4">
+            <p className="text-xl font-extrabold text-gray-900">{supplier.name}</p>
+            {supplier.business_name && <p className="text-sm text-gray-500">{supplier.business_name}</p>}
+            <p className="text-base font-bold text-gray-700 mt-1">{activeTab} Report</p>
+            <p className="text-xs text-gray-400 mt-1">Generated {formatDate(new Date().toISOString().slice(0, 10), 'en')}</p>
+          </div>
+        )}
+        {activeTab === 'Purchases' && (
+          <PurchasesTab
+            procurements={procurements}
+            totalPaid={totalPaid}
+            canEdit={canEdit}
+            onReturn={group => setReturningGroup({ ...group, supplierName: supplier?.name || '—' })}
+          />
+        )}
+        {activeTab === 'Payments' && (
+          <PaymentsTab payments={payments} />
+        )}
+        {activeTab === 'Ledger' && (
+          <LedgerTab procurements={procurements} payments={payments} expenseLiabilities={expenseLiabilities} />
+        )}
+      </div>
 
       {/* Payment modal */}
       {payModal && (
@@ -738,5 +771,6 @@ export default function SupplierDetail() {
         />
       )}
     </div>
+    </>
   )
 }
