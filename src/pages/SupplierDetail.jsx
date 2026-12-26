@@ -304,7 +304,8 @@ function PurchasesTab({ procurements, totalPaid, canEdit, onReturn }) {
           <p className="text-sm">No purchases {statusFilter !== 'All' ? `with status "${statusFilter}"` : ''}</p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <>
+        <div className="print:hidden space-y-3">
           {filtered.map(group => (
             <div
               key={group.purchase_group_id}
@@ -368,6 +369,44 @@ function PurchasesTab({ procurements, totalPaid, canEdit, onReturn }) {
             </div>
           ))}
         </div>
+
+        {/* Print-only tabular view — one row per item line, same filtered groups */}
+        <div className="hidden print:block">
+          <table className="w-full text-sm border-collapse">
+            <thead>
+              <tr className="border-b-2 border-gray-800">
+                <th className="text-left py-1.5 pr-3">{t('common.date')}</th>
+                <th className="text-left py-1.5 pr-3">Invoice</th>
+                <th className="text-left py-1.5 pr-3">Item</th>
+                <th className="text-left py-1.5 pr-3">Type</th>
+                <th className="text-right py-1.5 pr-3">Qty</th>
+                <th className="text-right py-1.5 pr-3">Cost</th>
+                <th className="text-left py-1.5">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.flatMap(group => group.items.map(p => (
+                <tr key={p.id} className="border-b border-gray-200">
+                  <td className="py-1 pr-3 whitespace-nowrap">{formatDate(group.date, i18n.language)}</td>
+                  <td className="py-1 pr-3">{group.invoice_number || '—'}</td>
+                  <td className="py-1 pr-3">{p.item_name}{p.is_return ? ' (Return)' : ''}</td>
+                  <td className="py-1 pr-3 capitalize">{p.type}</td>
+                  <td className="py-1 pr-3 text-right whitespace-nowrap">{Number(p.quantity).toLocaleString('en-IN')} {p.unit}</td>
+                  <td className="py-1 pr-3 text-right whitespace-nowrap">{p.is_return ? '−' : ''}{formatCurrency(Math.abs(Number(p.cost)))}</td>
+                  <td className="py-1">{group.payStatus}</td>
+                </tr>
+              )))}
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-gray-800 font-bold">
+                <td colSpan={5} className="text-right py-1.5 pr-3">Total</td>
+                <td className="text-right py-1.5 pr-3">{formatCurrency(filtered.reduce((s, g) => s + g.totalCost, 0))}</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        </>
       )}
     </div>
   )
