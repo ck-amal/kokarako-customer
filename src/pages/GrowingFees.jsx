@@ -17,6 +17,60 @@ function currentMonthRange() {
   }
 }
 
+// Post-close payments aren't linked 1:1 to a growing_fee_ledger entry — RecordPaymentModal
+// distributes each one FIFO across a farm's not-yet-paid entries (oldest first) and mutates
+// their running totals. Editing or deleting a past payment can't just apply a delta, since that
+// FIFO distribution would need to shift — so instead replay every payment for the farm from
+// scratch, in the exact same order/rule RecordPaymentModal uses for a single new one.
+async function recomputeFarmLedger(organization, farmId) {
+  const oid = organization.id
+
+  const { data: entries } = await supabase
+    .from('growing_fee_ledger')
+    .select('id, total_fee, total_advances, calculated_at')
+    .eq('organization_id', oid).eq('farm_id', farmId)
+    .order('calculated_at', { ascending: true })
+
+  const { data: payments } = await supabase
+    .from('growing_fee_payments')
+    .select('amount, payment_date, created_at')
+    .eq('organization_id', oid).eq('farm_id', farmId)
+    .order('payment_date', { ascending: true })
+    .order('created_at', { ascending: true })
+
+  // Baseline per entry: fee net of advances only, same as calculateGrowingFee at batch-close time
+  const state = (entries || []).map(e => {
+    const rawBalance = roundCurrency(Number(e.total_fee) - Number(e.total_advances || 0))
+    return {
+      id:         e.id,
+      amountPaid: 0,
+      balanceDue: Math.max(0, rawBalance),
+      overpaid:   rawBalance < 0 ? roundCurrency(Math.abs(rawBalance)) : 0,
+    }
+  })
+
+  for (const payment of (payments || [])) {
+    let remaining = Number(payment.amount)
+    const active = state.filter(s => s.balanceDue > 0 || s.overpaid > 0)
+    for (let i = 0; i < active.length && remaining > 0; i++) {
+      const s      = active[i]
+      const isLast = i === active.length - 1
+      const applied = isLast ? remaining : roundCurrency(Math.min(remaining, s.balanceDue))
+      remaining = roundCurrency(remaining - applied)
+      s.overpaid   = roundCurrency(Math.max(0, applied - s.balanceDue))
+      s.balanceDue = roundCurrency(Math.max(0, s.balanceDue - applied))
+      s.amountPaid = roundCurrency(s.amountPaid + applied)
+    }
+  }
+
+  for (const s of state) {
+    const status = s.balanceDue <= 0 ? (s.overpaid > 0 ? 'overpaid' : 'paid') : (s.amountPaid > 0 ? 'partial' : 'pending')
+    await supabase.from('growing_fee_ledger')
+      .update({ amount_paid: s.amountPaid, balance_due: s.balanceDue, overpaid_amount: s.overpaid, status })
+      .eq('id', s.id).eq('organization_id', oid)
+  }
+}
+
 // ─── Status Badge ─────────────────────────────────────────────────────────────
 
 function StatusBadge({ status }) {
@@ -550,9 +604,221 @@ function RecordPaymentModal({ initialFarmId, farmGroups, onClose, onSaved }) {
   )
 }
 
+// ─── Payment History Modal ────────────────────────────────────────────────────
+
+function PaymentRow({ payment, onSave, onDelete, canEdit, canDelete }) {
+  const { i18n } = useTranslation()
+  const [editing, setEditing] = useState(false)
+  const [form, setForm] = useState({
+    amount:           String(payment.amount),
+    payment_date:     payment.payment_date,
+    payment_method:   payment.payment_method || 'Cash',
+    reference_number: payment.reference_number || '',
+    notes:            payment.notes || '',
+  })
+  const [saving, setSaving] = useState(false)
+  const [error, setError]   = useState('')
+
+  function set(field) {
+    return e => setForm(f => ({ ...f, [field]: e.target.value }))
+  }
+
+  async function handleSave() {
+    const amt = parseFloat(form.amount)
+    if (!amt || amt <= 0) { setError('Enter a valid amount'); return }
+    setError('')
+    setSaving(true)
+    const ok = await onSave(payment.id, {
+      amount:           roundCurrency(amt),
+      payment_date:     form.payment_date,
+      payment_method:   form.payment_method || null,
+      reference_number: form.reference_number.trim() || null,
+      notes:            form.notes.trim() || null,
+    })
+    setSaving(false)
+    if (ok) setEditing(false); else setError('Failed to save')
+  }
+
+  if (editing) {
+    return (
+      <div className="rounded-lg border border-blue-200 bg-blue-50/50 px-3 py-3 space-y-2">
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="block text-[11px] font-medium text-gray-500 mb-0.5">Amount (₹)</label>
+            <input type="number" min="0.01" step="0.01" value={form.amount} onChange={set('amount')}
+              className="w-full rounded border border-gray-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400" />
+          </div>
+          <div>
+            <label className="block text-[11px] font-medium text-gray-500 mb-0.5">Date</label>
+            <input type="date" value={form.payment_date} onChange={set('payment_date')}
+              className="w-full rounded border border-gray-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400" />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="block text-[11px] font-medium text-gray-500 mb-0.5">Method</label>
+            <select value={form.payment_method} onChange={set('payment_method')}
+              className="w-full rounded border border-gray-300 px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-blue-400">
+              <option>Cash</option>
+              <option>Bank Transfer</option>
+              <option>Cheque</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-medium text-gray-500 mb-0.5">Reference</label>
+            <input value={form.reference_number} onChange={set('reference_number')} placeholder="Cheque no. / UTR"
+              className="w-full rounded border border-gray-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400" />
+          </div>
+        </div>
+        <div>
+          <label className="block text-[11px] font-medium text-gray-500 mb-0.5">Notes</label>
+          <input value={form.notes} onChange={set('notes')}
+            className="w-full rounded border border-gray-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400" />
+        </div>
+        {error && <p className="text-xs text-red-600">{error}</p>}
+        <div className="flex gap-2 pt-1">
+          <button type="button" onClick={() => setEditing(false)} disabled={saving}
+            className="flex-1 rounded border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 transition">
+            Cancel
+          </button>
+          <button type="button" onClick={handleSave} disabled={saving}
+            className="flex-1 rounded bg-blue-600 hover:bg-blue-700 disabled:opacity-60 px-3 py-1.5 text-xs font-semibold text-white transition">
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-100 px-3 py-2.5 hover:bg-gray-50/60 transition">
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-gray-800">{formatCurrency(payment.amount)}</p>
+        <p className="text-xs text-gray-400 mt-0.5 truncate">
+          {formatDate(payment.payment_date, i18n.language)}
+          {payment.payment_method ? ` · ${payment.payment_method}` : ''}
+          {payment.reference_number ? ` · ${payment.reference_number}` : ''}
+          {payment.notes ? ` · ${payment.notes}` : ''}
+        </p>
+      </div>
+      {(canEdit || canDelete) && (
+        <div className="flex items-center gap-1.5 shrink-0">
+          {canEdit && (
+            <button onClick={() => setEditing(true)}
+              className="text-xs text-gray-500 hover:text-blue-600 border border-gray-200 hover:border-blue-300 rounded px-2 py-1 transition">
+              Edit
+            </button>
+          )}
+          {canDelete && (
+            <button onClick={() => onDelete(payment.id)}
+              className="text-xs text-gray-400 hover:text-red-600 border border-gray-200 hover:border-red-300 rounded px-2 py-1 transition">
+              Delete
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function PaymentHistoryModal({ farmId, farmName, onClose, onChanged }) {
+  const { organization, canEdit, canDelete } = useAuth()
+  const [payments, setPayments] = useState([])
+  const [loading, setLoading]   = useState(true)
+  const [error, setError]       = useState('')
+
+  async function load() {
+    setLoading(true)
+    const { data, error: err } = await supabase
+      .from('growing_fee_payments')
+      .select('id, amount, payment_date, payment_method, reference_number, notes, created_at')
+      .eq('organization_id', organization.id)
+      .eq('farm_id', farmId)
+      .order('payment_date', { ascending: false })
+      .order('created_at', { ascending: false })
+    if (err) setError(err.message)
+    setPayments(data || [])
+    setLoading(false)
+  }
+
+  useEffect(() => { load() }, [])
+
+  async function handleSave(paymentId, updates) {
+    const { error: pErr } = await supabase.from('growing_fee_payments')
+      .update(updates).eq('id', paymentId).eq('organization_id', organization.id)
+    if (pErr) { setError(pErr.message); return false }
+
+    // Keep the linked Cash & Bank transaction (if any) in sync
+    await supabase.from('transactions')
+      .update({ amount: updates.amount, transaction_date: updates.payment_date })
+      .eq('organization_id', organization.id)
+      .eq('reference_type', 'growing_fee_payment')
+      .eq('reference_id', paymentId)
+
+    await recomputeFarmLedger(organization, farmId)
+    await load()
+    onChanged()
+    return true
+  }
+
+  async function handleDelete(paymentId) {
+    if (!window.confirm('Delete this payment? This cannot be undone.')) return
+    await supabase.from('transactions')
+      .delete()
+      .eq('organization_id', organization.id)
+      .eq('reference_type', 'growing_fee_payment')
+      .eq('reference_id', paymentId)
+    const { error: err } = await supabase.from('growing_fee_payments')
+      .delete().eq('id', paymentId).eq('organization_id', organization.id)
+    if (err) { setError(err.message); return }
+    await recomputeFarmLedger(organization, farmId)
+    await load()
+    onChanged()
+  }
+
+  const total = payments.reduce((s, p) => s + Number(p.amount), 0)
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+      <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl flex flex-col max-h-[85vh]">
+        <div className="px-6 pt-6 pb-4 border-b border-gray-100 flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-gray-800">Payment History</h2>
+            <p className="text-xs text-gray-500 mt-0.5">{farmName}</p>
+          </div>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
+        </div>
+
+        <div className="px-6 py-4 overflow-y-auto flex-1 space-y-2">
+          {error && <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
+          {loading ? (
+            <div className="flex items-center justify-center py-10">
+              <div className="h-6 w-6 rounded-full border-4 border-blue-400 border-t-transparent animate-spin" />
+            </div>
+          ) : payments.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-gray-200 py-8 text-center text-sm text-gray-400">
+              No payments recorded yet
+            </div>
+          ) : (
+            payments.map(p => (
+              <PaymentRow key={p.id} payment={p} onSave={handleSave} onDelete={handleDelete} canEdit={canEdit} canDelete={canDelete} />
+            ))
+          )}
+        </div>
+
+        <div className="px-6 py-3 border-t border-gray-100 flex items-center justify-between">
+          <span className="text-sm font-semibold text-gray-600">Total Paid</span>
+          <span className="text-base font-bold text-green-600">{formatCurrency(total)}</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ─── Farm Group Card ──────────────────────────────────────────────────────────
 
-function FarmGroup({ group, onPayment, onEdit, canEdit }) {
+function FarmGroup({ group, onPayment, onEdit, onShowHistory, canEdit }) {
   const { t, i18n } = useTranslation()
   const { farm_name, owner_name, owner_phone, entries } = group
 
@@ -634,7 +900,14 @@ function FarmGroup({ group, onPayment, onEdit, canEdit }) {
                   {Number(entry.total_advances) > 0 ? formatCurrency(entry.total_advances) : <span className="text-gray-300">—</span>}
                 </td>
                 <td className="px-5 py-3 text-right text-green-600 font-medium">
-                  {Number(entry.amount_paid) > 0 ? formatCurrency(entry.amount_paid) : <span className="text-gray-300">—</span>}
+                  <button
+                    type="button"
+                    onClick={() => onShowHistory(group.farm_id, group.farm_name)}
+                    className="hover:underline underline-offset-2 decoration-dashed"
+                    title="View payment history"
+                  >
+                    {Number(entry.amount_paid) > 0 ? formatCurrency(entry.amount_paid) : <span className="text-gray-300">—</span>}
+                  </button>
                 </td>
                 <td className={`px-5 py-3 text-right font-semibold ${Number(entry.balance_due) > 0 ? 'text-red-600' : 'text-gray-400'}`}>
                   {Number(entry.balance_due) > 0 ? formatCurrency(entry.balance_due) : '—'}
@@ -696,6 +969,7 @@ export default function GrowingFees() {
   const [payFarmId, setPayFarmId]         = useState(null)
   const [advModal, setAdvModal]           = useState(false)
   const [editFeeEntry, setEditFeeEntry]   = useState(null)
+  const [historyFarm, setHistoryFarm]     = useState(null) // { farm_id, farm_name } or null
   const [paidThisMonth, setPaidThisMonth] = useState(0)
   const [totalAllAdvances,    setTotalAllAdvances]    = useState(0)
   const [activeAdvancesTotal, setActiveAdvancesTotal] = useState(0)
@@ -868,6 +1142,10 @@ export default function GrowingFees() {
     }
     return result.sort((a, b) => a.name.localeCompare(b.name))
   })()
+
+  function openHistory(farmId, farmName) {
+    setHistoryFarm({ farm_id: farmId, farm_name: farmName })
+  }
 
   function openPayment(farmId) {
     setPayFarmId(farmId)
@@ -1074,7 +1352,7 @@ export default function GrowingFees() {
       ) : (
         <div className="space-y-5">
           {farmGroups.map(group => (
-            <FarmGroup key={group.farm_id} group={group} onPayment={openPayment} onEdit={setEditFeeEntry} canEdit={canEdit} />
+            <FarmGroup key={group.farm_id} group={group} onPayment={openPayment} onEdit={setEditFeeEntry} onShowHistory={openHistory} canEdit={canEdit} />
           ))}
         </div>
       )}
@@ -1111,6 +1389,16 @@ export default function GrowingFees() {
           }}
           onClose={() => setEditFeeEntry(null)}
           onSaved={() => { setEditFeeEntry(null); fetchData() }}
+        />
+      )}
+
+      {/* ── Payment History modal ── */}
+      {historyFarm && (
+        <PaymentHistoryModal
+          farmId={historyFarm.farm_id}
+          farmName={historyFarm.farm_name}
+          onClose={() => setHistoryFarm(null)}
+          onChanged={fetchData}
         />
       )}
     </div>
