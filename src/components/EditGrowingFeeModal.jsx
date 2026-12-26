@@ -58,11 +58,18 @@ export default function EditGrowingFeeModal({ entry, onClose, onSaved }) {
     setError('')
     setSaving(true)
     try {
-      const cleanExtras = extras.map(e => ({
-        id:          e.id,
-        description: e.description.trim(),
-        amount:      roundCurrency(parseFloat(e.amount)),
-      }))
+      // Merge entries that share the same description (case/whitespace-insensitive) so the
+      // same expense can never end up stored — and counted — more than once, no matter how
+      // many times "+ Add Item" was clicked for it.
+      const merged = []
+      for (const e of extras) {
+        const key = e.description.trim().toLowerCase()
+        const amount = roundCurrency(parseFloat(e.amount))
+        const existing = merged.find(m => m.key === key)
+        if (existing) existing.amount = roundCurrency(existing.amount + amount)
+        else merged.push({ id: e.id, key, description: e.description.trim(), amount })
+      }
+      const cleanExtras = merged.map(({ id, description, amount }) => ({ id, description, amount }))
       const userName = user?.user_metadata?.full_name || user?.email || 'Unknown'
 
       const { error: lErr } = await supabase
@@ -163,7 +170,10 @@ export default function EditGrowingFeeModal({ entry, onClose, onSaved }) {
             )}
 
             <div className="space-y-2">
-              {extras.map((item, idx) => (
+              {extras.map((item) => {
+                const key = item.description.trim().toLowerCase()
+                const isDuplicate = key !== '' && extras.filter(e => e.description.trim().toLowerCase() === key).length > 1
+                return (
                 <div key={item.id} className="flex items-start gap-2 bg-gray-50 rounded-lg px-3 py-2.5">
                   <div className="flex-1 min-w-0">
                     <input
@@ -173,6 +183,11 @@ export default function EditGrowingFeeModal({ entry, onClose, onSaved }) {
                       placeholder="Description (e.g. Medicines bought by owner)"
                       className="w-full rounded border border-gray-200 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-orange-400 mb-1.5"
                     />
+                    {isDuplicate && (
+                      <p className="text-[11px] text-amber-600 mb-1.5">
+                        Another item is already named "{item.description.trim()}" — amounts will be combined into one on save.
+                      </p>
+                    )}
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs text-gray-400 shrink-0">₹</span>
                       <input
@@ -197,7 +212,8 @@ export default function EditGrowingFeeModal({ entry, onClose, onSaved }) {
                     </svg>
                   </button>
                 </div>
-              ))}
+                )
+              })}
             </div>
           </div>
 
