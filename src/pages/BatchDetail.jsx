@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, Fragment } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
@@ -558,7 +558,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
     // Fetch farm_expense_returns for net cost display
     const { data: ferData } = await supabase
       .from('farm_expense_returns')
-      .select('distribution_id, item_type, total_cost, cost_per_unit, handling_charges, quantity, unit')
+      .select('id, distribution_id, item_type, total_cost, cost_per_unit, handling_charges, quantity, unit, date')
       .eq('batch_id', batchId)
       .eq('organization_id', organization?.id)
     setExpenseReturns(ferData || [])
@@ -604,7 +604,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
     // Refresh expense returns too
     const { data: ferData } = await supabase
       .from('farm_expense_returns')
-      .select('distribution_id, item_type, total_cost, cost_per_unit, handling_charges, quantity, unit')
+      .select('id, distribution_id, item_type, total_cost, cost_per_unit, handling_charges, quantity, unit, date')
       .eq('batch_id', batchId)
       .eq('organization_id', organization?.id)
     setExpenseReturns(ferData || [])
@@ -1213,6 +1213,18 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
     if (fer.distribution_id) {
       returnCostByDist[fer.distribution_id] = (returnCostByDist[fer.distribution_id] || 0) + Number(fer.total_cost || 0)
     }
+  }
+
+  // Individual return events keyed by distribution_id, so each return can be shown
+  // as its own line (with its own date/amount) under the distribution it belongs to
+  const returnsByDist = {}
+  for (const fer of expenseReturns) {
+    if (!fer.distribution_id) continue
+    if (!returnsByDist[fer.distribution_id]) returnsByDist[fer.distribution_id] = []
+    returnsByDist[fer.distribution_id].push(fer)
+  }
+  for (const list of Object.values(returnsByDist)) {
+    list.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0)
   }
 
   const feedReturnCredit = expenseReturns.filter(r => r.item_type?.toLowerCase().includes('feed')).reduce((s, r) => s + Number(r.total_cost || 0), 0)
@@ -1954,13 +1966,15 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                   const d = row
                   const returned    = Number(d.returned_quantity || 0)
                   const returnCredit= returnCostByDist[d.id] || 0
+                  const distReturns = returnsByDist[d.id] || []
                   const expRow      = expenses.find(e => e.distribution_id === d.id)
                   const grossCost   = expRow ? Number(expRow.total_cost || 0) : 0
                   const netCost     = roundCurrency(grossCost - returnCredit)
                   const canReturn   = Number(d.quantity) - returned > 0
+                  const isLastRow   = i === arr.length - 1 && distReturns.length === 0
                   return (
-                    <tr key={d.id}
-                      style={{ borderBottom: i < arr.length - 1 ? '1px solid var(--border)' : 'none' }}>
+                  <Fragment key={d.id}>
+                    <tr style={{ borderBottom: isLastRow ? 'none' : '1px solid var(--border)' }}>
                       <td className="px-5 py-3" style={{ color: 'var(--text-muted)' }}>{fmtDate(d.date)}</td>
                       <td className="px-5 py-3 font-medium" style={{ color: 'var(--text)' }}>{d.item_name}</td>
                       <td className="px-5 py-3">
@@ -1972,12 +1986,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                       <td className="px-5 py-3 text-right" style={{ color: 'var(--text-muted)' }}>
                         {Number(d.quantity).toLocaleString('en-IN')} {d.unit}
                       </td>
-                      <td className="px-5 py-3 text-right">
-                        {returned > 0
-                          ? <span className="text-orange-600 font-medium">− {returned.toLocaleString('en-IN')} {d.unit}</span>
-                          : <span style={{ color: '#d1d5db' }}>—</span>
-                        }
-                      </td>
+                      <td className="px-5 py-3 text-right" style={{ color: '#d1d5db' }}>—</td>
                       {canViewFinancials && (
                         <td className="px-5 py-3 text-right" style={{ color: 'var(--text-muted)' }}>
                           {grossCost > 0 ? formatCurrency(netCost) : '—'}
@@ -2028,6 +2037,32 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                         </div>
                       </td>
                     </tr>
+                    {distReturns.map((r, ri) => (
+                      <tr key={`ret-${r.id}`}
+                        style={{
+                          backgroundColor: 'rgba(249,115,22,0.05)',
+                          borderBottom: (i === arr.length - 1 && ri === distReturns.length - 1) ? 'none' : '1px solid var(--border)',
+                        }}>
+                        <td className="px-5 py-2 pl-9 text-xs" style={{ color: '#ea580c' }}>↳ {fmtDate(r.date)}</td>
+                        <td className="px-5 py-2 text-xs italic" style={{ color: 'var(--text-muted)' }}>
+                          Return of {d.item_name}
+                        </td>
+                        <td className="px-5 py-2"></td>
+                        <td className="px-5 py-2 text-right" style={{ color: '#d1d5db' }}>—</td>
+                        <td className="px-5 py-2 text-right text-xs font-medium text-orange-600">
+                          − {Number(r.quantity).toLocaleString('en-IN')} {r.unit}
+                        </td>
+                        {canViewFinancials && (
+                          <td className="px-5 py-2 text-right text-xs font-medium text-orange-600">
+                            {Number(r.total_cost) > 0 ? `− ${formatCurrency(Number(r.total_cost))}` : '—'}
+                          </td>
+                        )}
+                        <td className="px-5 py-2"></td>
+                        <td className="px-4 py-2"></td>
+                        <td className="px-5 py-2"></td>
+                      </tr>
+                    ))}
+                  </Fragment>
                   )
                 })}
               </tbody>
