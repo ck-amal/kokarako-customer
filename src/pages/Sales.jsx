@@ -97,7 +97,7 @@ export default function Sales() {
     const [{ data: salesData }, { data: batchData }, { data: vendorData }] = await Promise.all([
       supabase
         .from('sales')
-        .select('*, batches(start_date, chick_count, farms(name)), contacts(name), items(name, unit, item_types(name)), created_by_name, created_at, updated_by_name, updated_at, confirmed_by_name, confirmed_at')
+        .select('*, batches(start_date, chick_count, farms(name)), contacts(name), sale_categories(name), items(name, unit, item_types(name)), created_by_name, created_at, updated_by_name, updated_at, confirmed_by_name, confirmed_at')
         .eq('organization_id', organization?.id)
         .order('date', { ascending: false })
         .order('created_at', { ascending: false }),
@@ -300,6 +300,7 @@ export default function Sales() {
               <tr className="bg-gray-50 border-b border-gray-100 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
                 <th className="px-5 py-3">{t('common.date')}</th>
                 <th className="px-5 py-3">Batch / Item</th>
+                <th className="px-5 py-3">Category</th>
                 <th className="px-5 py-3">{t('sales.vendor')}</th>
                 <th className="px-5 py-3 text-right">Quantity</th>
                 <th className="px-5 py-3 text-right">Unit Price</th>
@@ -326,6 +327,7 @@ export default function Sales() {
                           : '—'
                       }
                     </td>
+                    <td className="px-5 py-4 text-gray-700">{isGoods ? <span className="text-gray-300">—</span> : (s.sale_categories?.name ?? '—')}</td>
                     <td className="px-5 py-4 text-gray-700">{s.contacts?.name ?? '—'}</td>
                     <td className="px-5 py-4 text-right text-gray-700">
                       {isGoods
@@ -379,7 +381,7 @@ export default function Sales() {
             </tbody>
             <tfoot>
               <tr className="bg-gray-50 border-t border-gray-200">
-                <td colSpan={5} className="px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider text-right">
+                <td colSpan={6} className="px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider text-right">
                   {t('common.total')} (confirmed)
                 </td>
                 <td className="px-5 py-3 text-right font-bold text-gray-800">

@@ -5,6 +5,7 @@ import { getProcurementLots, allocateFifoLots, fifoAllocCostPerUnit } from '../l
 import { formatCurrency } from '../utils/format'
 import { formatDate } from '../utils/dateFormat'
 import { useAuth } from '../contexts/AuthContext'
+import { useActiveSaleCategories } from '../hooks/useSaleCategories'
 
 function batchLabel(batch, language) {
   if (!batch) return '—'
@@ -52,9 +53,11 @@ export function ChickenSaleModal({ batches, vendors, onClose, onSaved, sale = nu
   const { t, i18n } = useTranslation()
   const { organization, user } = useAuth()
   const userName = user?.user_metadata?.full_name || user?.email || 'Unknown'
+  const { categories } = useActiveSaleCategories(organization?.id)
   const [form, setForm] = useState({
     batch_id:      isEdit ? sale.batch_id              : batches[0]?.id ?? '',
     vendor_id:     isEdit ? sale.vendor_id             : vendors[0]?.id ?? '',
+    category_id:   isEdit ? (sale.category_id ?? '')   : '',
     chicken_count: isEdit ? String(sale.chicken_count ?? '') : '',
     kg_sold:       isEdit ? String(sale.kg_sold ?? '')       : '',
     price_per_kg:  isEdit ? String(sale.price_per_kg ?? '')  : '',
@@ -62,6 +65,13 @@ export function ChickenSaleModal({ batches, vendors, onClose, onSaved, sale = nu
     date:          isEdit ? sale.date                        : new Date().toISOString().slice(0, 10),
     notes:         isEdit ? (sale.notes ?? '')               : '',
   })
+
+  // Default to the first active category once they load (new sale only — edit keeps whatever's saved)
+  useEffect(() => {
+    if (!isEdit && !form.category_id && categories.length > 0) {
+      setForm(p => ({ ...p, category_id: categories[0].id }))
+    }
+  }, [categories])
   const [saving,       setSaving]       = useState(false)
   const [error,        setError]        = useState('')
   const [alreadySold,  setAlreadySold]  = useState(0)
@@ -96,6 +106,7 @@ export function ChickenSaleModal({ batches, vendors, onClose, onSaved, sale = nu
   async function handleSubmit(e) {
     e.preventDefault()
     setError('')
+    if (!form.category_id) { setError('Select a category'); return }
     const hasCount = form.chicken_count.trim() !== ''
     const count    = hasCount ? parseInt(form.chicken_count) : null
     if (hasCount && (!count || count <= 0)) { setError('Enter a valid number of chickens, or leave it blank'); return }
@@ -114,6 +125,7 @@ export function ChickenSaleModal({ batches, vendors, onClose, onSaved, sale = nu
     if (isEdit) {
       const { error } = await supabase.from('sales').update({
         vendor_id:       form.vendor_id,
+        category_id:     form.category_id,
         chicken_count:   count,
         kg_sold:         kg,
         price_per_kg:    price,
@@ -129,6 +141,7 @@ export function ChickenSaleModal({ batches, vendors, onClose, onSaved, sale = nu
         organization_id: organization?.id,
         batch_id:        form.batch_id,
         vendor_id:       form.vendor_id,
+        category_id:     form.category_id,
         chicken_count:   count,
         kg_sold:         kg,
         price_per_kg:    price,
@@ -187,6 +200,22 @@ export function ChickenSaleModal({ batches, vendors, onClose, onSaved, sale = nu
                 <select required value={form.vendor_id} onChange={set('vendor_id')} className={inputCls}>
                   {vendors.map(v => (
                     <option key={v.id} value={v.id}>{v.name}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Category *</label>
+              {categories.length === 0 ? (
+                <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  No sale categories set up yet — add one under Config → Catalog.
+                </p>
+              ) : (
+                <select required value={form.category_id} onChange={set('category_id')} className={inputCls}>
+                  <option value="" disabled>Select category</option>
+                  {categories.map(c => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </select>
               )}

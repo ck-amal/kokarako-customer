@@ -11,6 +11,7 @@ import StockReturnModal from '../components/StockReturnModal'
 import EditDistributionModal from '../components/EditDistributionModal'
 import AuditInfo from '../components/AuditInfo'
 import { useAuth } from '../contexts/AuthContext'
+import { useActiveSaleCategories } from '../hooks/useSaleCategories'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -449,8 +450,10 @@ function EditChickPlacementModal({ cp, onClose, onSaved }) {
 function SaleModal({ activeBatch, vendors, onClose, onSaved }) {
   const { organization, user } = useAuth()
   const { t, i18n } = useTranslation()
+  const { categories } = useActiveSaleCategories(organization?.id)
   const [form, setForm] = useState({
     vendor_id:     vendors.length ? vendors[0].id : '',
+    category_id:   '',
     chicken_count: '',
     kg_sold:       '',
     price_per_kg:  '',
@@ -459,6 +462,10 @@ function SaleModal({ activeBatch, vendors, onClose, onSaved }) {
   const [saving,      setSaving]      = useState(false)
   const [error,       setError]       = useState('')
   const [alreadySold, setAlreadySold] = useState(0)
+
+  useEffect(() => {
+    if (!form.category_id && categories.length > 0) setForm(p => ({ ...p, category_id: categories[0].id }))
+  }, [categories])
 
   useEffect(() => {
     if (!activeBatch?.id) return
@@ -479,6 +486,7 @@ function SaleModal({ activeBatch, vendors, onClose, onSaved }) {
   async function handleSubmit(e) {
     e.preventDefault()
     setError('')
+    if (!form.category_id) { setError('Select a category'); return }
     const hasCount = form.chicken_count.trim() !== ''
     const count    = hasCount ? parseInt(form.chicken_count) : null
     if (hasCount && (!count || count <= 0)) { setError('Enter a valid number of chickens, or leave it blank'); return }
@@ -491,6 +499,7 @@ function SaleModal({ activeBatch, vendors, onClose, onSaved }) {
     const { error } = await supabase.from('sales').insert({
       batch_id:        activeBatch.id,
       vendor_id:       form.vendor_id,
+      category_id:     form.category_id,
       chicken_count:   count,
       kg_sold:         parseFloat(form.kg_sold),
       price_per_kg:    parseFloat(form.price_per_kg),
@@ -536,6 +545,21 @@ function SaleModal({ activeBatch, vendors, onClose, onSaved }) {
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400">
               {vendors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Category *</label>
+            {categories.length === 0 ? (
+              <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                No sale categories set up yet — add one under Config → Catalog.
+              </p>
+            ) : (
+              <select required value={form.category_id} onChange={set('category_id')}
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400">
+                <option value="" disabled>Select category</option>
+                {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            )}
           </div>
 
           <div className="grid grid-cols-3 gap-3">
@@ -1103,7 +1127,7 @@ export default function FarmDetail() {
       supabase.from('farm_expense_returns').select('distribution_id, item_type, total_cost').eq('farm_id', id).eq('organization_id', organization?.id),
       supabase.from('farm_stock').select('*').eq('farm_id', id).eq('organization_id', organization?.id).order('item_name'),
       batchIds.length
-        ? supabase.from('sales').select('id, date, kg_sold, price_per_kg, total_amount, batch_id, contacts(name), created_by_name, created_at').in('batch_id', batchIds).eq('organization_id', organization?.id).order('date', { ascending: true })
+        ? supabase.from('sales').select('id, date, kg_sold, price_per_kg, total_amount, batch_id, contacts(name), sale_categories(name), created_by_name, created_at').in('batch_id', batchIds).eq('organization_id', organization?.id).order('date', { ascending: true })
         : Promise.resolve({ data: [] }),
       batchIds.length
         ? supabase.from('expenses').select('id, batch_id, category, amount, description, date').in('batch_id', batchIds).eq('organization_id', organization?.id).neq('category', 'damage').order('date', { ascending: false })
@@ -2192,6 +2216,7 @@ export default function FarmDetail() {
                   <tr className="bg-gray-50 border-b border-gray-100 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
                     <th className="px-5 py-3">Date</th>
                     <th className="px-5 py-3">Vendor</th>
+                    <th className="px-5 py-3">Category</th>
                     <th className="px-5 py-3 text-right">Kg Sold</th>
                     <th className="px-5 py-3 text-right">Price / kg</th>
                     <th className="px-5 py-3 text-right">Total</th>
@@ -2203,6 +2228,7 @@ export default function FarmDetail() {
                     <tr key={s.id} className="hover:bg-gray-50 transition">
                       <td className="px-5 py-3 text-gray-600">{fmtDate(s.date)}</td>
                       <td className="px-5 py-3 font-medium text-gray-800">{s.contacts?.name ?? '—'}</td>
+                      <td className="px-5 py-3 text-gray-600">{s.sale_categories?.name ?? '—'}</td>
                       <td className="px-5 py-3 text-right text-gray-700">{Number(s.kg_sold).toLocaleString('en-IN')}</td>
                       <td className="px-5 py-3 text-right text-gray-600">{formatCurrency(s.price_per_kg)}</td>
                       <td className="px-5 py-3 text-right font-semibold text-green-700">{formatCurrency(s.total_amount)}</td>
@@ -2212,7 +2238,7 @@ export default function FarmDetail() {
                 </tbody>
                 <tfoot>
                   <tr className="border-t-2 border-gray-200 bg-gray-50">
-                    <td colSpan={2} className="px-5 py-3 text-sm font-semibold text-gray-700 text-right">Total</td>
+                    <td colSpan={3} className="px-5 py-3 text-sm font-semibold text-gray-700 text-right">Total</td>
                     <td className="px-5 py-3 text-right font-bold text-gray-800">{totalKgSold.toLocaleString('en-IN')}</td>
                     <td></td>
                     <td className="px-5 py-3 text-right font-bold text-green-700">{formatCurrency(revenue)}</td>

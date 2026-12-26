@@ -56,6 +56,177 @@ const UNIT_OPTIONS = [
 
 const BLANK_ITEM = { name: '', unit: '', description: '', is_active: true, kg_per_unit: '', ml_per_unit: '' }
 
+// ─── Sale Categories (chicken sale quality/market tiers) ──────────────────────
+
+function SaleCategoriesCard({ organizationId, canEdit }) {
+  const { t } = useTranslation()
+  const [categories, setCategories] = useState([])
+  const [loading, setLoading]       = useState(true)
+  const [adding, setAdding]         = useState(false)
+  const [newName, setNewName]       = useState('')
+  const [addError, setAddError]     = useState('')
+  const [editingId, setEditingId]   = useState(null)
+  const [editName, setEditName]     = useState('')
+  const [editError, setEditError]   = useState('')
+  const [confirmModal, setConfirmModal] = useState(null)
+
+  const load = useCallback(async () => {
+    if (!organizationId) return
+    setLoading(true)
+    const { data } = await supabase
+      .from('sale_categories')
+      .select('id, name, is_active')
+      .eq('organization_id', organizationId)
+      .order('name')
+    setCategories(data || [])
+    setLoading(false)
+  }, [organizationId])
+
+  useEffect(() => { load() }, [load])
+
+  async function handleAdd(e) {
+    e.preventDefault()
+    setAddError('')
+    if (!newName.trim()) { setAddError(t('errors.required')); return }
+    const { error } = await supabase.from('sale_categories').insert({ name: newName.trim(), organization_id: organizationId })
+    if (error) { setAddError(error.message); return }
+    setNewName('')
+    setAdding(false)
+    await load()
+  }
+
+  function startEdit(cat) {
+    setEditingId(cat.id)
+    setEditName(cat.name)
+    setEditError('')
+  }
+
+  async function saveEdit(id) {
+    if (!editName.trim()) { setEditError(t('errors.required')); return }
+    const { error } = await supabase.from('sale_categories').update({ name: editName.trim() }).eq('id', id)
+    if (error) { setEditError(error.message); return }
+    setEditingId(null)
+    await load()
+  }
+
+  async function toggleActive(cat) {
+    await supabase.from('sale_categories').update({ is_active: !cat.is_active }).eq('id', cat.id)
+    await load()
+  }
+
+  async function handleDelete(cat) {
+    const { count } = await supabase.from('sales').select('id', { count: 'exact', head: true }).eq('category_id', cat.id)
+    const isUsed = (count || 0) > 0
+    setConfirmModal({
+      title: isUsed ? 'Deactivate Category' : 'Delete Category',
+      message: isUsed
+        ? `"${cat.name}" is used by ${count} sale${count !== 1 ? 's' : ''} and will be deactivated instead of deleted.`
+        : `Delete "${cat.name}"?`,
+      confirmLabel: isUsed ? t('team.deactivate') : t('common.delete'),
+      destructive: !isUsed,
+      onConfirm: async () => {
+        setConfirmModal(null)
+        if (isUsed) await supabase.from('sale_categories').update({ is_active: false }).eq('id', cat.id)
+        else        await supabase.from('sale_categories').delete().eq('id', cat.id)
+        await load()
+      },
+    })
+  }
+
+  return (
+    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden max-w-3xl">
+      <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+        <div className="flex items-center gap-3">
+          <div className="h-7 w-1 rounded-full bg-amber-400 shrink-0" />
+          <div>
+            <p className="text-sm font-bold text-gray-800">Chicken Sale Categories</p>
+            <p className="text-xs text-gray-400 mt-0.5">Shown as a required choice when recording a chicken sale (e.g. Al Faham, First Quality)</p>
+          </div>
+        </div>
+        {canEdit && !adding && (
+          <button
+            onClick={() => { setAdding(true); setNewName(''); setAddError('') }}
+            className="flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700 px-3 py-1.5 text-xs font-medium text-gray-500 transition"
+          >
+            + Add Category
+          </button>
+        )}
+      </div>
+
+      {loading ? (
+        <div className="flex items-center justify-center py-8">
+          <div className="h-6 w-6 rounded-full border-4 border-amber-400 border-t-transparent animate-spin" />
+        </div>
+      ) : (
+        <div className="divide-y divide-gray-50">
+          {categories.length === 0 && !adding && (
+            <p className="px-5 py-4 text-xs text-gray-400 italic">No categories yet — click Add Category</p>
+          )}
+          {categories.map(cat => (
+            <div key={cat.id} className={`flex items-center gap-3 px-5 py-2.5 transition hover:bg-gray-50 ${!cat.is_active ? 'opacity-50' : ''}`}>
+              {editingId === cat.id ? (
+                <form onSubmit={e => { e.preventDefault(); saveEdit(cat.id) }} className="flex-1 flex items-center gap-2">
+                  <input
+                    autoFocus type="text" value={editName} onChange={e => setEditName(e.target.value)}
+                    className="flex-1 rounded-lg border border-amber-300 px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  />
+                  <button type="submit" className="rounded-lg bg-amber-500 hover:bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition">Save</button>
+                  <button type="button" onClick={() => setEditingId(null)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 transition">{t('common.cancel')}</button>
+                </form>
+              ) : (
+                <>
+                  <span className={`flex-1 text-sm font-medium text-gray-700 ${!cat.is_active ? 'italic' : ''}`}>{cat.name}</span>
+                  {!cat.is_active && (
+                    <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-600">{t('common.inactive')}</span>
+                  )}
+                  {canEdit && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Toggle checked={cat.is_active} onChange={() => toggleActive(cat)} />
+                      <button onClick={() => startEdit(cat)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-700 transition">
+                        ✏️ Edit
+                      </button>
+                      <button onClick={() => handleDelete(cat)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 px-3 py-1.5 text-xs font-semibold text-red-600 transition">
+                        🗑️ Delete
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          ))}
+          {editingId && editError && <p className="px-5 py-2 text-xs text-red-600">{editError}</p>}
+
+          {adding && (
+            <form onSubmit={handleAdd} className="flex items-center gap-2 px-5 py-3 bg-amber-50/60">
+              <input
+                autoFocus required type="text" placeholder="Category name (e.g. Al Faham)"
+                value={newName} onChange={e => setNewName(e.target.value)}
+                className="flex-1 rounded-lg border border-amber-300 px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+              />
+              <button type="submit" className="rounded-lg bg-amber-500 hover:bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition">{t('common.save')}</button>
+              <button type="button" onClick={() => setAdding(false)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 transition">{t('common.cancel')}</button>
+              {addError && <p className="text-xs text-red-600">{addError}</p>}
+            </form>
+          )}
+        </div>
+      )}
+
+      {confirmModal && (
+        <ConfirmModal
+          title={confirmModal.title}
+          message={confirmModal.message}
+          destructive={confirmModal.destructive}
+          confirmLabel={confirmModal.confirmLabel}
+          onClose={() => setConfirmModal(null)}
+          onConfirm={confirmModal.onConfirm}
+        />
+      )}
+    </div>
+  )
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function CatalogSettings() {
@@ -511,6 +682,9 @@ export default function CatalogSettings() {
               />
             )
           })}
+
+          {/* ── Chicken Sale Categories ───────────────────────────────── */}
+          <SaleCategoriesCard organizationId={orgId} canEdit={canEdit} />
         </div>
       )}
 

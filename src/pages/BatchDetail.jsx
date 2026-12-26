@@ -11,6 +11,7 @@ import AuditInfo from '../components/AuditInfo'
 import EditGrowingFeeModal from '../components/EditGrowingFeeModal'
 import { useAuth } from '../contexts/AuthContext'
 import { useOnboarding } from '../contexts/OnboardingContext'
+import { useActiveSaleCategories } from '../hooks/useSaleCategories'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function fmtDate(d) {
@@ -243,6 +244,7 @@ export default function BatchDetail() {
   const { t } = useTranslation()
   const { organization, user, userRole, canEdit, canDelete, canRecordOperations, canViewFinancials } = useAuth()
   const { currentStep, stepDone } = useOnboarding()
+  const { categories: saleCategories } = useActiveSaleCategories(organization?.id)
   const canManageSales = ['owner', 'manager', 'accountant'].includes(userRole)
   const SALE_STATUS_STYLE = { pending: 'bg-amber-100 text-amber-700', confirmed: 'bg-green-100 text-green-700' }
   const SALE_STATUS_LABEL = { pending: 'Pending', confirmed: 'Confirmed' }
@@ -360,14 +362,14 @@ export default function BatchDetail() {
   }
   function openEditSale(s) {
     setEditingSale(s)
-    setSaleForm({ vendor_id: s.vendor_id, chicken_count: String(s.chicken_count ?? ''), kg_sold: String(s.kg_sold ?? ''), price_per_kg: String(s.price_per_kg ?? ''), final_amount: String(s.final_amount ?? ''), date: s.date, notes: s.notes ?? '' })
+    setSaleForm({ vendor_id: s.vendor_id, category_id: s.category_id ?? '', chicken_count: String(s.chicken_count ?? ''), kg_sold: String(s.kg_sold ?? ''), price_per_kg: String(s.price_per_kg ?? ''), final_amount: String(s.final_amount ?? ''), date: s.date, notes: s.notes ?? '' })
     setActionError('')
     setSaleModal(true)
   }
   function closeSaleModal() {
     setSaleModal(false)
     setEditingSale(null)
-    setSaleForm({ vendor_id: vendors[0]?.id || '', chicken_count: '', kg_sold: '', price_per_kg: '', date: new Date().toISOString().slice(0, 10), notes: '' })
+    setSaleForm({ vendor_id: vendors[0]?.id || '', category_id: saleCategories[0]?.id || '', chicken_count: '', kg_sold: '', price_per_kg: '', date: new Date().toISOString().slice(0, 10), notes: '' })
   }
 
   function printSaleInvoice(sale) {
@@ -486,7 +488,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   const [editMortalityError,    setEditMortalityError]    = useState('')
   const [saleModal,      setSaleModal]      = useState(false)
   const [distModal,      setDistModal]      = useState(false)
-  const [saleForm,       setSaleForm]       = useState({ vendor_id: '', chicken_count: '', kg_sold: '', price_per_kg: '', final_amount: '', date: new Date().toISOString().slice(0, 10) })
+  const [saleForm,       setSaleForm]       = useState({ vendor_id: '', category_id: '', chicken_count: '', kg_sold: '', price_per_kg: '', final_amount: '', date: new Date().toISOString().slice(0, 10) })
   const [confirmModal,   setConfirmModal]   = useState(null) // { label, newStatus }
   const [closeBatchLoading,setCloseBatchLoading]= useState(false)
   const [advanceModal,   setAdvanceModal]   = useState(false)
@@ -520,7 +522,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
       supabase.from('farms').select('id, name, owner_name, owner_phone').eq('id', farmId).eq('organization_id', organization?.id).single(),
       supabase.from('batches').select('*').eq('id', batchId).eq('organization_id', organization?.id).single(),
       supabase.from('distributions').select('*, procurement:procurement_id(id, invoice_number, date), created_by_name, created_at, updated_by_name, updated_at').eq('batch_id', batchId).eq('organization_id', organization?.id).order('date', { ascending: true }),
-      supabase.from('sales').select('*, contacts(name), created_by_name, created_at, updated_by_name, updated_at, confirmed_by_name, confirmed_at').eq('batch_id', batchId).eq('organization_id', organization?.id).order('date', { ascending: true }),
+      supabase.from('sales').select('*, contacts(name), sale_categories(name), created_by_name, created_at, updated_by_name, updated_at, confirmed_by_name, confirmed_at').eq('batch_id', batchId).eq('organization_id', organization?.id).order('date', { ascending: true }),
       supabase.from('farm_expenses').select('*').eq('batch_id', batchId).eq('organization_id', organization?.id),
       supabase.from('batch_chick_purchases').select('id, quantity, price_per_chick, ancillary_per_chick, total_cost, source, notes, procurement_id, procurement:procurement_id(id, invoice_number, date, item_name)').eq('batch_id', batchId).eq('organization_id', organization?.id).order('created_at'),
       supabase.from('contacts').select('id, name').eq('is_vendor', true).eq('organization_id', organization?.id).order('name'),
@@ -577,7 +579,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
     const [{ data: batchData }, { data: distData }, { data: salesData }, { data: expData }] = await Promise.all([
       supabase.from('batches').select('*').eq('id', batchId).eq('organization_id', organization?.id).single(),
       supabase.from('distributions').select('*, procurement:procurement_id(id, invoice_number, date), created_by_name, created_at, updated_by_name, updated_at').eq('batch_id', batchId).eq('organization_id', organization?.id).order('date', { ascending: true }),
-      supabase.from('sales').select('*, contacts(name), created_by_name, created_at, updated_by_name, updated_at, confirmed_by_name, confirmed_at').eq('batch_id', batchId).eq('organization_id', organization?.id).order('date', { ascending: true }),
+      supabase.from('sales').select('*, contacts(name), sale_categories(name), created_by_name, created_at, updated_by_name, updated_at, confirmed_by_name, confirmed_at').eq('batch_id', batchId).eq('organization_id', organization?.id).order('date', { ascending: true }),
       supabase.from('farm_expenses').select('*').eq('batch_id', batchId).eq('organization_id', organization?.id),
     ])
     // Fetch growing fee ledger separately (safe — won't break if migration not run yet)
@@ -1114,6 +1116,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
 
   async function handleSale(e) {
     e.preventDefault()
+    if (!saleForm.category_id) { setActionError('Select a category'); return }
     const hasCount = saleForm.chicken_count.trim() !== ''
     const count    = hasCount ? parseInt(saleForm.chicken_count) : null
     if (hasCount && (!count || count <= 0)) { setActionError('Enter a valid number of chickens, or leave it blank'); return }
@@ -1137,6 +1140,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
     if (editingSale) {
       const { error: e } = await supabase.from('sales').update({
         vendor_id:       saleForm.vendor_id,
+        category_id:     saleForm.category_id,
         chicken_count:   count,
         kg_sold:         kg,
         price_per_kg:    price,
@@ -1151,6 +1155,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
       const { error: e } = await supabase.from('sales').insert({
         batch_id:        batchId,
         vendor_id:       saleForm.vendor_id,
+        category_id:     saleForm.category_id,
         chicken_count:   count,
         kg_sold:         kg,
         price_per_kg:    price,
@@ -1293,6 +1298,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
       <tr>
         <td>${fmtDate(s.date)}</td>
         <td>${s.contacts?.name || '—'}</td>
+        <td>${s.sale_categories?.name || '—'}</td>
         <td style="text-align:right">${fmtNum(s.chicken_count)}</td>
         <td style="text-align:right">${fmtNum(s.kg_sold)} kg</td>
         <td style="text-align:right">${fmt(s.price_per_kg)}/kg</td>
@@ -1480,11 +1486,11 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   ${sales.length > 0 ? `
   <h2>Sales</h2>
   <table>
-    <thead><tr><th>Date</th><th>Vendor</th><th style="text-align:right">Birds</th><th style="text-align:right">Weight</th><th style="text-align:right">Rate</th><th style="text-align:right">Amount</th><th>Status</th></tr></thead>
+    <thead><tr><th>Date</th><th>Vendor</th><th>Category</th><th style="text-align:right">Birds</th><th style="text-align:right">Weight</th><th style="text-align:right">Rate</th><th style="text-align:right">Amount</th><th>Status</th></tr></thead>
     <tbody>${salesRows}</tbody>
     <tfoot>
       <tr style="font-weight:700;border-top:2px solid #111">
-        <td colspan="2" style="text-align:right">Total (confirmed)</td>
+        <td colspan="3" style="text-align:right">Total (confirmed)</td>
         <td style="text-align:right">${fmtNum(totalChickenSold)}</td>
         <td style="text-align:right">${fmtNum(totalKgSold)} kg</td>
         <td></td>
@@ -2038,7 +2044,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
           </h3>
           {canRecordOperations && (
             <button
-              onClick={() => { setSaleForm({ vendor_id: vendors[0]?.id || '', kg_sold: '', price_per_kg: '', date: new Date().toISOString().slice(0, 10) }); setActionError(''); setSaleModal(true) }}
+              onClick={() => { setSaleForm({ vendor_id: vendors[0]?.id || '', category_id: saleCategories[0]?.id || '', kg_sold: '', price_per_kg: '', date: new Date().toISOString().slice(0, 10) }); setActionError(''); setSaleModal(true) }}
               className="rounded-lg bg-amber-500 hover:bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition"
             >
               + {t('sales.recordSale')}
@@ -2055,6 +2061,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                   className="text-left text-xs font-semibold uppercase tracking-wider">
                   <th className="px-5 py-3">{t('common.date')}</th>
                   <th className="px-5 py-3">{t('sales.vendor')}</th>
+                  <th className="px-5 py-3">Category</th>
                   <th className="px-5 py-3 text-right">{t('sales.kgSold')}</th>
                   <th className="px-5 py-3 text-right">{t('sales.pricePerKg')}</th>
                   <th className="px-5 py-3 text-right">{t('common.total')}</th>
@@ -2068,6 +2075,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                     style={{ borderBottom: i < sales.length - 1 ? '1px solid var(--border)' : 'none' }}>
                     <td className="px-5 py-3" style={{ color: 'var(--text-muted)' }}>{fmtDate(s.date)}</td>
                     <td className="px-5 py-3 font-medium" style={{ color: 'var(--text)' }}>{s.contacts?.name ?? '—'}</td>
+                    <td className="px-5 py-3" style={{ color: 'var(--text-muted)' }}>{s.sale_categories?.name ?? '—'}</td>
                     <td className="px-5 py-3 text-right" style={{ color: 'var(--text-muted)' }}>{Number(s.kg_sold).toLocaleString('en-IN')}</td>
                     <td className="px-5 py-3 text-right" style={{ color: 'var(--text-muted)' }}>₹{Number(s.price_per_kg).toLocaleString('en-IN')}</td>
                     <td className="px-5 py-3 text-right font-bold" style={{ color: '#15803d' }}>
@@ -2120,7 +2128,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
               </tbody>
               <tfoot>
                 <tr style={{ borderTop: '2px solid var(--border)', backgroundColor: 'var(--surface-2)' }}>
-                  <td colSpan={2} className="px-5 py-3 text-sm font-semibold text-right" style={{ color: 'var(--text-muted)' }}>{t('common.total')}</td>
+                  <td colSpan={3} className="px-5 py-3 text-sm font-semibold text-right" style={{ color: 'var(--text-muted)' }}>{t('common.total')}</td>
                   <td className="px-5 py-3 text-right font-extrabold" style={{ color: 'var(--text)' }}>{totalKgSold.toLocaleString('en-IN')}</td>
                   <td></td>
                   <td className="px-5 py-3 text-right font-extrabold" style={{ color: '#15803d' }}>{formatCurrency(revenue)}</td>
@@ -2773,6 +2781,21 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                   onChange={e => setSaleForm(p => ({ ...p, vendor_id: e.target.value }))}
                   className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400">
                   {vendors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                </select>
+              )}
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Category *</label>
+              {saleCategories.length === 0 ? (
+                <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  No sale categories set up yet — add one under Config → Catalog.
+                </p>
+              ) : (
+                <select required value={saleForm.category_id}
+                  onChange={e => setSaleForm(p => ({ ...p, category_id: e.target.value }))}
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400">
+                  <option value="" disabled>Select category</option>
+                  {saleCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               )}
             </div>
