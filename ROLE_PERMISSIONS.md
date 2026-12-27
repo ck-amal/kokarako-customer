@@ -1,10 +1,34 @@
 # Dynamic Roles & Permissions
 
-Built overnight on UAT only (`khbuypzugydxvejjcoam`). **Nothing was touched in
-production** — no migration was applied to the production Supabase project,
-and no code was pushed to the `production` git branch or deployed to
-`app.kokarako.com`. This document explains what was built, why it was built
-that way, and what's left for a deliberate follow-up.
+Built first on UAT only (`khbuypzugydxvejjcoam`), then rolled out to
+production (`thekzwqdjlfssjshffto`) and deployed to `app.kokarako.com`. This
+document explains what was built, why it was built that way, and what's left
+for a deliberate follow-up.
+
+## Rolling out to production — what was different from UAT
+
+Before applying anything to production, its actual `pg_policies` were read
+fresh rather than assumed to match UAT, since the two have drifted before.
+Two real differences turned up:
+
+- **`growing_fee_payments`** (all of insert/update/delete) and
+  **`farm_visits`** (update/delete only) were open to *any* org member in
+  production — not restricted to owner/manager the way UAT, and every other
+  table, already was. This looks like a historical gap (these two simply
+  never got the same restriction the rest of the schema has) rather than a
+  deliberate choice.
+- Production also has a working **`fixed_assets`** table that doesn't exist
+  in UAT at all — so `FixedAssets.jsx` staying on the legacy `base_role`
+  tier is a bigger exclusion on production than it looked from UAT, though
+  still the correct call (no `assets.*` permission domain exists yet).
+
+Flagged to the user before touching anything; the decision was to tighten
+`growing_fee_payments` and `farm_visits` to match the rest of the app (owner-
+only delete, owner+manager edit) rather than leave the gap in place. Verified
+against production's real data (5 organizations, 7 users: 6 Owner, 1
+Manager) before and after — the one real Manager account keeps create/edit
+on both, loses only delete, exactly like every other table already works for
+them.
 
 ## What you asked for, in one paragraph
 
@@ -265,8 +289,12 @@ can poke at — delete them whenever, they're clearly named.
 ## Deployment
 
 - Migrations `062_dynamic_roles_schema.sql` and `063_dynamic_roles_rls.sql`
-  are applied to **UAT only**.
-- Code is on a new branch (not `production`), deployed to the UAT Vercel
-  project (`uat.app.kokarako.com`) directly from the working tree — the
-  `production` git branch and the production Supabase project were never
-  touched.
+  are applied to **both UAT and production**.
+- Code was built on `feature/dynamic-roles-permissions`, fast-forward merged
+  into `production`, and pushed — live on both `uat.app.kokarako.com` and
+  `app.kokarako.com`.
+- Verified directly against production after rollout: all 5 real
+  organizations seeded with the correct 67/45/15/10 permission counts, all 7
+  real `organization_users` rows backfilled with a `role_id`, and
+  `has_permission()` checked for a real Owner and the real Manager account
+  to confirm each has exactly the access described above.
