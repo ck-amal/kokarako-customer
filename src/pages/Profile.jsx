@@ -13,8 +13,6 @@ import { formatCurrencyRound } from '../utils/format'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const ROLES = ['owner', 'manager', 'farm_supervisor', 'accountant', 'viewer']
-
 const ROLE_META = {
   owner:           { label: 'Owner',           color: 'bg-gray-800 text-white',      desc: 'Full access, manages users and settings' },
   manager:         { label: 'Manager',         color: 'bg-blue-100 text-blue-700',   desc: 'Full operational access, no user management, no delete' },
@@ -47,21 +45,22 @@ function initials(name) {
 
 // ─── RoleBadge ────────────────────────────────────────────────────────────────
 
-function RoleBadge({ role }) {
+function RoleBadge({ role, roleName }) {
   const { t } = useTranslation()
   const m = ROLE_META[role] || { label: role, color: 'bg-gray-100 text-gray-600' }
   return (
     <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${m.color}`}>
-      {t(`team.roles.${role}`, { defaultValue: m.label })}
+      {roleName || t(`team.roles.${role}`, { defaultValue: m.label })}
     </span>
   )
 }
 
 // ─── Invite Modal ─────────────────────────────────────────────────────────────
 
-function InviteModal({ orgId, inviterId, maxUsers, onClose, onSaved }) {
+function InviteModal({ orgId, inviterId, maxUsers, roles, onClose, onSaved }) {
   const { t } = useTranslation()
-  const [form,        setForm]        = useState({ email: '', role: 'manager' })
+  const defaultRoleId = roles.find(r => r.base_role === 'manager')?.id || roles[0]?.id || ''
+  const [form,        setForm]        = useState({ email: '', role_id: defaultRoleId })
   const [saving,      setSaving]      = useState(false)
   const [error,       setError]       = useState('')
   const [inviteToken, setInviteToken] = useState(null) // shown after creation
@@ -73,6 +72,8 @@ function InviteModal({ orgId, inviterId, maxUsers, onClose, onSaved }) {
     e.preventDefault()
     const email = form.email.trim().toLowerCase()
     if (!email || !/\S+@\S+\.\S+/.test(email)) { setError('Enter a valid email address'); return }
+    const chosenRole = roles.find(r => r.id === form.role_id)
+    if (!chosenRole) { setError('Choose a role'); return }
     setSaving(true); setError('')
 
     // Check for existing pending invitation for this email in this org
@@ -99,7 +100,7 @@ function InviteModal({ orgId, inviterId, maxUsers, onClose, onSaved }) {
 
     const { data: inv, error: invErr } = await supabase
       .from('invitations')
-      .insert({ organization_id: orgId, email, role: form.role, invited_by: inviterId })
+      .insert({ organization_id: orgId, email, role: chosenRole.base_role, role_id: chosenRole.id, invited_by: inviterId })
       .select('id, token').single()
     if (invErr) {
       const msg = invErr.message?.includes('USER_LIMIT_REACHED')
@@ -171,9 +172,9 @@ function InviteModal({ orgId, inviterId, maxUsers, onClose, onSaved }) {
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('team.inviteRole')} *</label>
-              <select value={form.role} onChange={setField('role')}
+              <select value={form.role_id} onChange={setField('role_id')}
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400">
-                {ROLES.map(r => <option key={r} value={r}>{ROLE_META[r].label} — {ROLE_META[r].desc}</option>)}
+                {roles.map(r => <option key={r.id} value={r.id}>{r.name}{r.description ? ` — ${r.description}` : ''}</option>)}
               </select>
             </div>
             {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
@@ -353,7 +354,8 @@ function OrgSection() {
   const navigate = useNavigate()
   const [, setSearchParams] = useSearchParams()
   const { t } = useTranslation()
-  const { user, organization, isOwner, refreshOrg, signOut } = useAuth()
+  const { user, organization, isOwner, can, refreshOrg, signOut } = useAuth()
+  const canEditOrgProfile = can('settings.organization')
 
   const [form,         setFormState]  = useState({ name: '', phone: '', address: '' })
   const [saving,       setSaving]     = useState(false)
@@ -464,23 +466,23 @@ function OrgSection() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">{t('org.organisationName')} *</label>
-              <input required type="text" value={form.name} onChange={setField('name')} disabled={!isOwner}
+              <input required type="text" value={form.name} onChange={setField('name')} disabled={!canEditOrgProfile}
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:bg-gray-50 disabled:cursor-not-allowed" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">{t('org.phone')}</label>
-              <input type="tel" value={form.phone} onChange={setField('phone')} disabled={!isOwner}
+              <input type="tel" value={form.phone} onChange={setField('phone')} disabled={!canEditOrgProfile}
                 placeholder="+91 98765 43210"
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:bg-gray-50 disabled:cursor-not-allowed" />
             </div>
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1.5">{t('org.address')}</label>
-            <textarea value={form.address} onChange={setField('address')} rows={2} disabled={!isOwner}
+            <textarea value={form.address} onChange={setField('address')} rows={2} disabled={!canEditOrgProfile}
               placeholder={t('org.farmAddress')}
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 resize-none disabled:bg-gray-50 disabled:cursor-not-allowed" />
           </div>
-          {!isOwner && <p className="text-xs text-gray-400">Only owners can edit organisation details.</p>}
+          {!canEditOrgProfile && <p className="text-xs text-gray-400">You don't have permission to edit organisation details.</p>}
           {error      && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
           {saveSuccess && <p className="text-sm text-green-600 bg-green-50 border border-green-200 rounded-lg px-3 py-2">✓ {t('org.savedSuccessfully')}</p>}
           {isOwner && (
@@ -725,6 +727,7 @@ function TeamSection() {
 
   const [members,     setMembers]     = useState([])
   const [invitations, setInvitations] = useState([])
+  const [roles,       setRoles]       = useState([])
   const [maxUsers,    setMaxUsers]    = useState(null)
   const [loading,     setLoading]     = useState(true)
   const [inviteModal, setInviteModal] = useState(false)
@@ -735,27 +738,31 @@ function TeamSection() {
   async function fetchData() {
     setLoading(true)
     const planKey = organization?.subscription_plan || 'free'
-    const [{ data: mData }, { data: iData }, { data: planData }] = await Promise.all([
+    const [{ data: mData }, { data: iData }, { data: planData }, { data: rData }] = await Promise.all([
       supabase.from('organization_users')
-        .select('id, user_id, role, is_active, joined_at, users:user_id(email, raw_user_meta_data)')
+        .select('id, user_id, role, role_id, is_active, joined_at, users:user_id(email, raw_user_meta_data)')
         .eq('organization_id', organization.id).order('joined_at'),
       supabase.from('invitations')
         .select('id, email, role, created_at, expires_at, accepted_at, token')
         .eq('organization_id', organization.id).order('created_at', { ascending: false }),
       supabase.from('plans').select('max_users').eq('key', planKey).maybeSingle(),
+      supabase.from('roles').select('id, name, description, base_role')
+        .eq('organization_id', organization.id).order('is_system', { ascending: false }).order('name'),
     ])
     setMembers(mData || [])
     setInvitations((iData || []).filter(i => !i.accepted_at))
     setMaxUsers(planData?.max_users ?? null)
+    setRoles(rData || [])
     setLoading(false)
   }
 
-  async function handleRoleChange(memberId, newRole, memberUserId) {
+  async function handleRoleChange(memberId, newRoleId, memberUserId) {
     if (memberUserId === user.id) return
     setError('')
-    const { error } = await supabase.from('organization_users').update({ role: newRole }).eq('id', memberId)
+    const { error } = await supabase.from('organization_users').update({ role_id: newRoleId }).eq('id', memberId)
     if (error) { setError(error.message); return }
-    setMembers(prev => prev.map(m => m.id === memberId ? { ...m, role: newRole } : m))
+    const newRole = roles.find(r => r.id === newRoleId)
+    setMembers(prev => prev.map(m => m.id === memberId ? { ...m, role_id: newRoleId, role: newRole?.base_role || m.role } : m))
   }
 
   async function handleToggleActive(memberId, currentActive, memberUserId) {
@@ -870,10 +877,10 @@ function TeamSection() {
                       </div>
                     </td>
                     <td className="px-5 py-3">
-                      {isMe ? <RoleBadge role={m.role} /> : (
-                        <select value={m.role} onChange={e => handleRoleChange(m.id, e.target.value, m.user_id)}
+                      {isMe ? <RoleBadge role={m.role} roleName={roles.find(r => r.id === m.role_id)?.name} /> : (
+                        <select value={m.role_id || ''} onChange={e => handleRoleChange(m.id, e.target.value, m.user_id)}
                           className="rounded-lg border border-gray-200 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-amber-400">
-                          {ROLES.map(r => <option key={r} value={r}>{ROLE_META[r].label}</option>)}
+                          {roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                         </select>
                       )}
                     </td>
@@ -950,7 +957,7 @@ function TeamSection() {
       )}
 
       {inviteModal && (
-        <InviteModal orgId={organization.id} inviterId={user.id} maxUsers={maxUsers}
+        <InviteModal orgId={organization.id} inviterId={user.id} maxUsers={maxUsers} roles={roles}
           onClose={() => setInviteModal(false)}
           onSaved={() => { fetchData(); stepDone('team') }} />
       )}
@@ -962,16 +969,17 @@ function TeamSection() {
 
 export default function Profile() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const { userRole, isOwner } = useAuth()
+  const { userRole, can } = useAuth()
   const { t } = useTranslation()
+  const canManageTeam = can('team.manage')
 
   const TABS = [
     { key: 'profile', label: 'My Profile',   icon: '👤' },
     { key: 'org',     label: 'Organisation', icon: '🏢' },
-    { key: 'team',    label: 'Team',         icon: '👥', ownerOnly: true },
+    { key: 'team',    label: 'Team',         icon: '👥', requiresTeamManage: true },
   ]
 
-  const visibleTabs = TABS.filter(tab => !tab.ownerOnly || isOwner)
+  const visibleTabs = TABS.filter(tab => !tab.requiresTeamManage || canManageTeam)
   const activeTab   = searchParams.get('tab') || 'profile'
   const isWide      = activeTab === 'team'
 
@@ -1005,7 +1013,7 @@ export default function Profile() {
       <div className={isWide ? 'max-w-4xl' : 'max-w-xl'}>
         {activeTab === 'profile' && <ProfileSection />}
         {activeTab === 'org'     && <OrgSection />}
-        {activeTab === 'team'    && isOwner && <TeamSection />}
+        {activeTab === 'team'    && canManageTeam && <TeamSection />}
       </div>
     </div>
   )

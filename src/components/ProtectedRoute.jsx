@@ -8,10 +8,11 @@ import { GRACE_DAYS } from '../lib/subscription'
  *  - Logged in, no org      → /setup
  *  - Logged in, has org     → render children
  *
- * Optional `requireRole` prop — if set, redirects to /dashboard if role doesn't match.
+ * Optional `requirePerm` prop — if set, redirects to /dashboard if the user's
+ * role doesn't carry that permission (see ROLE_PERMISSIONS.md).
  */
-export default function ProtectedRoute({ children, requireRole }) {
-  const { user, organization, serviceBlocked, subscriptionState, isOwner, signOut, loading } = useAuth()
+export default function ProtectedRoute({ children, requirePerm }) {
+  const { user, organization, serviceBlocked, subscriptionState, isOwner, signOut, loading, can } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -80,6 +81,10 @@ export default function ProtectedRoute({ children, requireRole }) {
 
   if (!organization) {
     return <Navigate to="/setup" replace />
+  }
+
+  if (requirePerm && !can(requirePerm)) {
+    return <Navigate to="/dashboard" replace />
   }
 
   return children

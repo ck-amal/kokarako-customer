@@ -40,6 +40,7 @@ import GrowingFeeSettings  from './pages/GrowingFeeSettings'
 import Profile             from './pages/Profile'
 import FixedAssets         from './pages/FixedAssets'
 import Visits             from './pages/Visits'
+import RoleSettings        from './pages/RoleSettings'
 
 import './index.css'
 
@@ -57,9 +58,9 @@ function AppLayout({ children }) {
   )
 }
 
-function P({ children }) {
+function P({ children, perm }) {
   return (
-    <ProtectedRoute>
+    <ProtectedRoute requirePerm={perm}>
       <OnboardingProvider>
         <AppLayout>{children}</AppLayout>
         <WelcomeModal />
@@ -84,32 +85,33 @@ export default function App() {
         <Route path="/choose-plan"    element={<ProtectedRoute><ChoosePlan /></ProtectedRoute>} />
 
         {/* ── Protected ───────────────────────────────────────────────── */}
-        <Route path="/dashboard"       element={<P><Dashboard /></P>} />
-        <Route path="/farms"           element={<P><Farms /></P>} />
-        <Route path="/farms/:id"       element={<P><FarmDetail /></P>} />
-        <Route path="/farms/:farmId/batches/:batchId" element={<P><BatchDetail /></P>} />
-        <Route path="/batches"         element={<P><Batches /></P>} />
-        <Route path="/batches/:id/report" element={<P><BatchReport /></P>} />
-        <Route path="/procurement"     element={<P><Procurement /></P>} />
-        <Route path="/stock"           element={<P><Stock /></P>} />
-        <Route path="/vendors"         element={<P><Vendors /></P>} />
-        <Route path="/vendors/:id"     element={<P><VendorDetail /></P>} />
-        <Route path="/sales"           element={<P><Sales /></P>} />
-        <Route path="/cash-collection" element={<P><CashCollection /></P>} />
-        <Route path="/expenses"        element={<P><Expenses /></P>} />
-        <Route path="/suppliers"       element={<P><Suppliers /></P>} />
-        <Route path="/suppliers/:id"   element={<P><SupplierDetail /></P>} />
-        <Route path="/accounts"        element={<P><AccountsPage /></P>} />
-        <Route path="/reports/pl"           element={<P><PLReport /></P>} />
-        <Route path="/reports/fcr"          element={<P><FCRReport /></P>} />
-        <Route path="/reports/trial-balance" element={<P><TrialBalance /></P>} />
-        <Route path="/growing-fees"    element={<P><GrowingFees /></P>} />
-        <Route path="/assets"          element={<P><FixedAssets /></P>} />
-        <Route path="/visits"          element={<P><Visits /></P>} />
+        <Route path="/dashboard"       element={<P perm="menu.dashboard"><Dashboard /></P>} />
+        <Route path="/farms"           element={<P perm="menu.farms"><Farms /></P>} />
+        <Route path="/farms/:id"       element={<P perm="menu.farms"><FarmDetail /></P>} />
+        <Route path="/farms/:farmId/batches/:batchId" element={<P perm="menu.batches"><BatchDetail /></P>} />
+        <Route path="/batches"         element={<P perm="menu.batches"><Batches /></P>} />
+        <Route path="/batches/:id/report" element={<P perm="menu.batches"><BatchReport /></P>} />
+        <Route path="/procurement"     element={<P perm="menu.procurement"><Procurement /></P>} />
+        <Route path="/stock"           element={<P perm="menu.stock"><Stock /></P>} />
+        <Route path="/vendors"         element={<P perm="menu.vendors"><Vendors /></P>} />
+        <Route path="/vendors/:id"     element={<P perm="menu.vendors"><VendorDetail /></P>} />
+        <Route path="/sales"           element={<P perm="menu.sales"><Sales /></P>} />
+        <Route path="/cash-collection" element={<P perm="menu.cash_collection"><CashCollection /></P>} />
+        <Route path="/expenses"        element={<P perm="menu.expenses"><Expenses /></P>} />
+        <Route path="/suppliers"       element={<P perm="menu.suppliers"><Suppliers /></P>} />
+        <Route path="/suppliers/:id"   element={<P perm="menu.suppliers"><SupplierDetail /></P>} />
+        <Route path="/accounts"        element={<P perm="menu.accounts"><AccountsPage /></P>} />
+        <Route path="/reports/pl"           element={<P perm="menu.reports_pl"><PLReport /></P>} />
+        <Route path="/reports/fcr"          element={<P perm="menu.reports_fcr"><FCRReport /></P>} />
+        <Route path="/reports/trial-balance" element={<P perm="menu.trial_balance"><TrialBalance /></P>} />
+        <Route path="/growing-fees"    element={<P perm="menu.growing_fees"><GrowingFees /></P>} />
+        <Route path="/assets"          element={<P perm="menu.assets"><FixedAssets /></P>} />
+        <Route path="/visits"          element={<P perm="menu.visits"><Visits /></P>} />
 
         {/* Settings */}
-        <Route path="/settings/catalog"      element={<P><CatalogSettings /></P>} />
-        <Route path="/settings/growing-fee"  element={<P><GrowingFeeSettings /></P>} />
+        <Route path="/settings/catalog"      element={<P perm="menu.catalog_settings"><CatalogSettings /></P>} />
+        <Route path="/settings/growing-fee"  element={<P perm="menu.growing_fee_config"><GrowingFeeSettings /></P>} />
+        <Route path="/settings/roles"        element={<P perm="menu.roles"><RoleSettings /></P>} />
         <Route path="/settings/profile"      element={<P><Profile /></P>} />
         <Route path="/settings/organization" element={<Navigate to="/settings/profile?tab=org" replace />} />
         <Route path="/settings/team"         element={<Navigate to="/settings/profile?tab=team" replace />} />

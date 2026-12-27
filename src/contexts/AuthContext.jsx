@@ -8,8 +8,17 @@ export function AuthProvider({ children }) {
   const [user,            setUser]            = useState(undefined) // undefined = loading
   const [organization,    setOrganization]    = useState(null)
   const [userRole,        setUserRole]        = useState(null)
+  const [roleId,          setRoleId]          = useState(null)
+  const [permissionKeys,  setPermissionKeys]  = useState(() => new Set())
   const [serviceBlocked,  setServiceBlocked]  = useState(null) // null | 'suspended' | 'cancelled'
   const [loading,         setLoading]         = useState(true)
+
+  // Dynamic permission set for the active org/role — see ROLE_PERMISSIONS.md
+  async function loadPermissions() {
+    const { data, error } = await supabase.rpc('get_my_permissions')
+    if (error) { setPermissionKeys(new Set()); return }
+    setPermissionKeys(new Set((data || []).map(r => r.key)))
+  }
 
   // true after the first loadOrgContext completes — prevents spinner on background reloads
   // (token refresh, tab focus, refreshOrg calls)
@@ -33,7 +42,7 @@ export function AuthProvider({ children }) {
 
     const { data: ouRows } = await supabase
       .from('organization_users')
-      .select('organization_id, role, organizations(id, name, phone, address, subscription_plan, billing_period, subscription_status, current_period_end, trial_ends_at, is_active, onboarding_completed_at)')
+      .select('organization_id, role, role_id, organizations(id, name, phone, address, subscription_plan, billing_period, subscription_status, current_period_end, trial_ends_at, is_active, onboarding_completed_at)')
       .eq('user_id', authUser.id)
       .eq('is_active', true)
 
@@ -43,6 +52,8 @@ export function AuthProvider({ children }) {
       // New user — no org yet; ProtectedRoute will redirect to /setup
       setOrganization(null)
       setUserRole(null)
+      setRoleId(null)
+      setPermissionKeys(new Set())
       setServiceBlocked(null)
     } else {
       let match
@@ -58,12 +69,16 @@ export function AuthProvider({ children }) {
         setServiceBlocked(org.service_status)
         setOrganization(null)
         setUserRole(null)
+        setRoleId(null)
+        setPermissionKeys(new Set())
         await supabase.auth.signOut()
       } else {
         setServiceBlocked(null)
         setOrganization(org)
         setUserRole(match.role)
+        setRoleId(match.role_id)
         setCurrentOrgId(org.id)
+        await loadPermissions()
       }
     }
 
@@ -77,7 +92,7 @@ export function AuthProvider({ children }) {
     sessionStorage.setItem('selectedOrgId', orgId)
     const { data: ouRows } = await supabase
       .from('organization_users')
-      .select('role, organizations(*)')
+      .select('role, role_id, organizations(*)')
       .eq('user_id', user.id)
       .eq('organization_id', orgId)
       .eq('is_active', true)
@@ -85,7 +100,9 @@ export function AuthProvider({ children }) {
     if (ouRows) {
       setOrganization(ouRows.organizations)
       setUserRole(ouRows.role)
+      setRoleId(ouRows.role_id)
       setCurrentOrgId(orgId)
+      await loadPermissions()
     }
   }
 
@@ -105,6 +122,8 @@ export function AuthProvider({ children }) {
         setUser(null)
         setOrganization(null)
         setUserRole(null)
+        setRoleId(null)
+        setPermissionKeys(new Set())
         setServiceBlocked(null)
         setCurrentOrgId(null)
         setLoading(false)
@@ -174,6 +193,11 @@ export function AuthProvider({ children }) {
     canViewFinancials,
     canRecordOperations,
     canManageUsers,
+    // dynamic roles & permissions — see ROLE_PERMISSIONS.md
+    roleId,
+    permissionKeys,
+    can: (key) => permissionKeys.has(key),
+    refreshPermissions: loadPermissions,
     // actions
     signOut,
     selectOrganization,
