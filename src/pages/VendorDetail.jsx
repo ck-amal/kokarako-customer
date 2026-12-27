@@ -286,7 +286,9 @@ function LedgerTab({ sales, collections, openingBalance }) {
 export default function VendorDetail() {
   const { id }   = useParams()
   const navigate = useNavigate()
-  const { organization, canViewFinancials, canEdit } = useAuth()
+  const { organization, can } = useAuth()
+  const canViewVendors = can('menu.vendors')
+  const canCreateSale  = can('sales.create')
   const { i18n } = useTranslation()
 
   const [vendor,      setVendor]      = useState(null)
@@ -357,7 +359,7 @@ export default function VendorDetail() {
 
   useEffect(() => { fetchAll() }, [id])
 
-  if (!canViewFinancials) return <Navigate to="/dashboard" replace />
+  if (!canViewVendors) return <Navigate to="/dashboard" replace />
 
   const totalSales       = sales.filter(s => s.status === 'confirmed').reduce((sum, s) => sum + Number(s.total_amount || s.final_amount || 0), 0)
   const totalCollected   = collections.filter(c => c.status === 'verified' && c.entry_type !== 'credit').reduce((sum, c) => sum + Number(c.amount_paid), 0)
@@ -408,7 +410,7 @@ export default function VendorDetail() {
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
-          {canEdit && (
+          {canCreateSale && (
             <button
               onClick={openAddSale}
               className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition"

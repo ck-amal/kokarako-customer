@@ -336,7 +336,11 @@ function ExpenseModal({ batches, expense, onClose, onSaved }) {
 
 export default function Expenses() {
   const { t, i18n } = useTranslation()
-  const { organization, canViewFinancials, canEdit, canDelete } = useAuth()
+  const { organization, can } = useAuth()
+  const canViewExpenses  = can('menu.expenses')
+  const canCreateExpense = can('expenses.create')
+  const canEditExpense   = can('expenses.edit')
+  const canDeleteExpense = can('expenses.delete')
   const [expenses, setExpenses]   = useState([])
   const [batches, setBatches]     = useState([])
   const [loading, setLoading]     = useState(true)
@@ -379,7 +383,7 @@ export default function Expenses() {
   useEffect(() => { fetchData() }, [])
 
   // Guard — after all hooks
-  if (!canViewFinancials) return <Navigate to="/dashboard" replace />
+  if (!canViewExpenses) return <Navigate to="/dashboard" replace />
 
   const { start, end } = currentMonthRange()
   const monthName = new Date().toLocaleString(i18n.language === 'ml' ? 'ml-IN' : 'en-IN', { month: 'long' })
@@ -406,7 +410,7 @@ export default function Expenses() {
           <h1 className="text-2xl font-bold text-gray-800">{t('expenses.title')}</h1>
           <p className="text-sm text-gray-500 mt-0.5">Labour, transport, utilities and more</p>
         </div>
-        {canEdit && (
+        {canCreateExpense && (
           <button
             onClick={() => setShowModal(true)}
             className="inline-flex items-center gap-2 rounded-lg bg-amber-500 hover:bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition"
@@ -500,7 +504,7 @@ export default function Expenses() {
                       <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                   </th>
-                  {(canEdit || canDelete) && <th className="px-4 py-3"></th>}
+                  {(canEditExpense || canDeleteExpense) && <th className="px-4 py-3"></th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
@@ -525,10 +529,10 @@ export default function Expenses() {
                     <td className="px-3 py-4 text-center">
                       <AuditInfo createdByName={e.created_by_name} createdAt={e.created_at} updatedByName={e.updated_by_name} updatedAt={e.updated_at} />
                     </td>
-                    {(canEdit || canDelete) && (
+                    {(canEditExpense || canDeleteExpense) && (
                       <td className="px-4 py-4">
                         <div className="flex items-center gap-1.5">
-                          {canEdit && (
+                          {canEditExpense && (
                             <button
                               onClick={() => setEditingExpense(e)}
                               className="rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 transition"
@@ -536,7 +540,7 @@ export default function Expenses() {
                               Edit
                             </button>
                           )}
-                          {canDelete && (
+                          {canDeleteExpense && (
                             <button
                               onClick={() => handleDelete(e)}
                               disabled={deletingId === e.id}

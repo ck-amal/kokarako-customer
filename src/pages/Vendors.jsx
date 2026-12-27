@@ -235,7 +235,10 @@ function DeleteModal({ vendor, onClose, onDeleted }) {
 export default function Vendors() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { organization, canEdit, canDelete } = useAuth()
+  const { organization, can } = useAuth()
+  const canEdit   = can('contacts.edit')
+  const canDelete = can('contacts.delete')
+  const canCreate = can('contacts.create')
   const { currentStep, stepDone } = useOnboarding()
   const [vendors, setVendors]       = useState([])
   const [loading, setLoading]       = useState(true)
@@ -291,7 +294,7 @@ export default function Vendors() {
           <h1 className="text-2xl font-bold text-gray-800">{t('vendors.title')}</h1>
           <p className="text-sm text-gray-500 mt-0.5">Manage your buyers</p>
         </div>
-        {canEdit && (
+        {canCreate && (
           <button
             data-tour="vendors"
             onClick={openAdd}

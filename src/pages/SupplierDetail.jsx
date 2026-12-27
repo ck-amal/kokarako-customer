@@ -569,7 +569,10 @@ function LedgerTab({ procurements, payments, expenseLiabilities }) {
 export default function SupplierDetail() {
   const { id }     = useParams()
   const navigate   = useNavigate()
-  const { organization, canViewFinancials, canEdit } = useAuth()
+  const { organization, can } = useAuth()
+  const canViewSuppliers     = can('menu.suppliers')
+  const canCreatePayment     = can('supplier_payments.create')
+  const canCreateProcurement = can('procurement.create')
   const { t } = useTranslation()
 
   const [supplier,        setSupplier]        = useState(null)
@@ -617,7 +620,7 @@ export default function SupplierDetail() {
   useEffect(() => { fetchAll() }, [id])
 
   // Guard — after all hooks
-  if (!canViewFinancials) return <Navigate to="/dashboard" replace />
+  if (!canViewSuppliers) return <Navigate to="/dashboard" replace />
 
   const totalPurchased = procurements.filter(p => !p.is_return).reduce((s, p) => s + Number(p.cost), 0)
   const totalReturned  = procurements.filter(p =>  p.is_return).reduce((s, p) => s + Math.abs(Number(p.cost)), 0)
@@ -681,7 +684,7 @@ export default function SupplierDetail() {
           }`}>
             {displayOutstanding < 0 ? `Credit ${formatCurrency(Math.abs(displayOutstanding))}` : displayOutstanding > 0 ? `${formatCurrency(displayOutstanding)} owed` : '✓ All cleared'}
           </span>
-          {canEdit && (
+          {canCreatePayment && (
             <button
               onClick={() => setPayModal(true)}
               className={`rounded-lg px-4 py-2 text-sm font-semibold text-white transition ${
@@ -779,7 +782,7 @@ export default function SupplierDetail() {
           <PurchasesTab
             procurements={procurements}
             totalPaid={totalPaid}
-            canEdit={canEdit}
+            canEdit={canCreateProcurement}
             onReturn={group => setReturningGroup({ ...group, supplierName: supplier?.name || '—' })}
           />
         )}

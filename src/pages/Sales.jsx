@@ -75,11 +75,13 @@ const PRINT_STYLE = `
 
 export default function Sales() {
   const { t, i18n } = useTranslation()
-  const { organization, user, userRole, canRecordOperations } = useAuth()
+  const { organization, user, can } = useAuth()
   const { currentStep, stepDone } = useOnboarding()
   const navigate = useNavigate()
   const userName = user?.user_metadata?.full_name || user?.email || 'Unknown'
-  const canManage = ['owner', 'manager', 'accountant'].includes(userRole)
+  const canCreateSale = can('sales.create')
+  const canEditSale   = can('sales.edit')
+  const canDeleteSale = can('sales.delete')
 
   const [sales,         setSales]         = useState([])
   const [batches,       setBatches]       = useState([])
@@ -221,7 +223,7 @@ export default function Sales() {
           >
             🤝 Vendors
           </button>
-          {canRecordOperations && (
+          {canCreateSale && (
             <button
               data-tour="sale"
               onClick={openPicker}
@@ -357,18 +359,20 @@ export default function Sales() {
                       <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[s.status] || STATUS_STYLE.pending}`}>
                         {STATUS_LABEL[s.status] || s.status}
                       </span>
-                      {canManage && (
+                      {(canEditSale || canDeleteSale) && (
                         <div className="no-print-cell flex gap-1.5 justify-center mt-2 flex-wrap">
-                          {s.status === 'pending' && !isGoods && (
+                          {canEditSale && s.status === 'pending' && !isGoods && (
                             <button onClick={() => confirmSale(s)}
                               className="rounded-md bg-green-600 hover:bg-green-700 px-2 py-1 text-[11px] font-semibold text-white transition">Confirm</button>
                           )}
-                          {!isGoods && (
+                          {canEditSale && !isGoods && (
                             <button onClick={() => setEditingSale(s)}
                               className="rounded-md border border-amber-300 px-2 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-50 transition">Edit</button>
                           )}
-                          <button onClick={() => deleteSale(s)}
-                            className="rounded-md border border-red-200 px-2 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-50 transition">Delete</button>
+                          {canDeleteSale && (
+                            <button onClick={() => deleteSale(s)}
+                              className="rounded-md border border-red-200 px-2 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-50 transition">Delete</button>
+                          )}
                         </div>
                       )}
                     </td>

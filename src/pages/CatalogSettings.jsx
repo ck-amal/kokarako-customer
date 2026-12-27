@@ -231,7 +231,9 @@ function SaleCategoriesCard({ organizationId, canEdit }) {
 
 export default function CatalogSettings() {
   const { t } = useTranslation()
-  const { organization, canEdit } = useAuth()
+  const { organization, can } = useAuth()
+  const canViewCatalogSettings = can('menu.catalog_settings')
+  const canManageCatalog = can('catalog.create') || can('catalog.edit') || can('catalog.delete')
   const { currentStep, stepDone } = useOnboarding()
 
   const orgId = organization?.id
@@ -294,7 +296,7 @@ export default function CatalogSettings() {
 
   useEffect(() => { loadAll() }, [loadAll])
 
-  if (!canEdit) return <Navigate to="/dashboard" replace />
+  if (!canViewCatalogSettings) return <Navigate to="/dashboard" replace />
 
   // ── Add type ──────────────────────────────────────────────────────────────
 
@@ -526,14 +528,16 @@ export default function CatalogSettings() {
           <h1 className="text-2xl font-bold text-gray-800">{t('catalog.title')}</h1>
           <p className="text-sm text-gray-500 mt-0.5">Manage item types and items for procurement &amp; distributions</p>
         </div>
-        <button
-          data-tour="catalog"
-          onClick={openAddTypeCard}
-          disabled={addTypeOpen}
-          className="inline-flex items-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 px-4 py-2 text-sm font-semibold text-white shadow-sm transition"
-        >
-          + {t('catalog.addItemType')}
-        </button>
+        {canManageCatalog && (
+          <button
+            data-tour="catalog"
+            onClick={openAddTypeCard}
+            disabled={addTypeOpen}
+            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 px-4 py-2 text-sm font-semibold text-white shadow-sm transition"
+          >
+            + {t('catalog.addItemType')}
+          </button>
+        )}
       </div>
 
       {loading ? (
@@ -679,12 +683,13 @@ export default function CatalogSettings() {
                 onSaveItem={e => handleSaveItem(e, type.id)}
                 onDeleteItem={handleDeleteItem}
                 onToggleActive={handleToggleActive}
+                canManage={canManageCatalog}
               />
             )
           })}
 
           {/* ── Chicken Sale Categories ───────────────────────────────── */}
-          <SaleCategoriesCard organizationId={orgId} canEdit={canEdit} />
+          <SaleCategoriesCard organizationId={orgId} canEdit={canManageCatalog} />
         </div>
       )}
 
@@ -713,7 +718,7 @@ function TypeCard({
   onEnterEdit, onDone, onSaveTypeName, onDeleteType,
   itemForm, itemFormData, setItemFormData, itemFormError, itemSaving,
   onOpenAddItem, onOpenEditItem, onCancelItemForm, onSaveItem,
-  onDeleteItem, onToggleActive,
+  onDeleteItem, onToggleActive, canManage,
 }) {
   const { t } = useTranslation()
   const allItems = [...activeItems, ...inactiveItems]
@@ -846,7 +851,7 @@ function TypeCard({
               </span>
             )}
           </div>
-          {!type.is_system && (
+          {canManage && !type.is_system && (
             <button
               onClick={onEnterEdit}
               className="flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700 px-3 py-1.5 text-xs font-medium text-gray-500 transition"
@@ -854,7 +859,7 @@ function TypeCard({
               ✏️ Edit
             </button>
           )}
-          {type.is_system && (
+          {canManage && type.is_system && (
             <button
               onClick={onEnterEdit}
               className="flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700 px-3 py-1.5 text-xs font-medium text-gray-500 transition"
@@ -887,6 +892,7 @@ function TypeCard({
               onEdit={() => onOpenEditItem(item)}
               onDelete={() => onDeleteItem(item)}
               onToggleActive={() => onToggleActive(item)}
+              canManage={canManage}
               onSaveItem={onSaveItem}
               onCancelItemForm={onCancelItemForm}
             />
@@ -914,6 +920,7 @@ function TypeCard({
                   onToggleActive={() => onToggleActive(item)}
                   onSaveItem={onSaveItem}
                   onCancelItemForm={onCancelItemForm}
+                  canManage={canManage}
                 />
               ))}
             </>
@@ -957,7 +964,7 @@ function TypeCard({
 function ItemRow({
   item, isEditing, isChickType,
   itemForm, itemFormData, setItemFormData, itemFormError, itemSaving,
-  onEdit, onDelete, onToggleActive, onSaveItem, onCancelItemForm,
+  onEdit, onDelete, onToggleActive, onSaveItem, onCancelItemForm, canManage,
 }) {
   const { t } = useTranslation()
   const isEditingThis = itemForm?.mode === 'edit' && itemForm?.itemId === item.id
@@ -999,8 +1006,14 @@ function ItemRow({
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        <Toggle checked={item.is_active} onChange={onToggleActive} />
-        {isEditing && (
+        {canManage ? (
+          <Toggle checked={item.is_active} onChange={onToggleActive} />
+        ) : (
+          <span className={`text-xs font-medium ${item.is_active ? 'text-green-600' : 'text-gray-400'}`}>
+            {item.is_active ? 'Active' : 'Inactive'}
+          </span>
+        )}
+        {canManage && isEditing && (
           <>
             <button onClick={onEdit}
               className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-700 transition">

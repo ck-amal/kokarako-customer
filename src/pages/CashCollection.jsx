@@ -301,11 +301,11 @@ function CollectionCard({ item, files, showCollector, showActions, canEdit, onVi
 // ─── Main page ────────────────────────────────────────────────────────────────
 export default function CashCollection() {
   const { t, i18n } = useTranslation()
-  const { organization, user, userRole, canViewFinancials } = useAuth()
+  const { organization, user, can, canViewFinancials } = useAuth()
   const myId = user?.id
   const userName = user?.user_metadata?.full_name || user?.email || 'Unknown'
-  const canVerify  = userRole === 'owner' || userRole === 'accountant'
-  const canCollect = !!userRole && userRole !== 'viewer'
+  const canVerify  = can('cash_collection.edit')
+  const canCollect = can('cash_collection.create')
 
   const [tab, setTab]           = useState('mine')   // mine | verify | receivables
   const [loading, setLoading]   = useState(true)

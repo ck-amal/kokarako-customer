@@ -723,7 +723,9 @@ function PaymentRow({ payment, onSave, onDelete, canEdit, canDelete }) {
 }
 
 function PaymentHistoryModal({ farmId, farmName, onClose, onChanged }) {
-  const { organization, canEdit, canDelete } = useAuth()
+  const { organization, can } = useAuth()
+  const canEdit   = can('growing_fees.edit')
+  const canDelete = can('growing_fees.delete')
   const [payments, setPayments] = useState([])
   const [loading, setLoading]   = useState(true)
   const [error, setError]       = useState('')
@@ -818,7 +820,7 @@ function PaymentHistoryModal({ farmId, farmName, onClose, onChanged }) {
 
 // ─── Farm Group Card ──────────────────────────────────────────────────────────
 
-function FarmGroup({ group, onPayment, onEdit, onShowHistory, canEdit }) {
+function FarmGroup({ group, onPayment, onEdit, onShowHistory, canEdit, canCreatePayment }) {
   const { t, i18n } = useTranslation()
   const { farm_name, owner_name, owner_phone, entries } = group
 
@@ -940,7 +942,7 @@ function FarmGroup({ group, onPayment, onEdit, onShowHistory, canEdit }) {
             {outstanding > 0 ? formatCurrency(outstanding) : t('growingFees.fullyPaid')}
           </span>
         </div>
-        {outstanding > 0 && canEdit && (
+        {outstanding > 0 && canCreatePayment && (
           <button
             onClick={() => onPayment(group.farm_id)}
             className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 px-4 py-1.5 text-xs font-semibold text-white transition"
@@ -956,7 +958,10 @@ function FarmGroup({ group, onPayment, onEdit, onShowHistory, canEdit }) {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function GrowingFees() {
-  const { organization, canViewFinancials, canEdit } = useAuth()
+  const { organization, can } = useAuth()
+  const canViewGrowingFees  = can('menu.growing_fees')
+  const canCreateGrowingFee = can('growing_fees.create')
+  const canEdit             = can('growing_fees.edit')
   const { t, i18n } = useTranslation()
   const [ledger, setLedger]               = useState([])
   const [farms, setFarms]                 = useState([])
@@ -1081,7 +1086,7 @@ export default function GrowingFees() {
   useEffect(() => { fetchData() }, [])
 
   // Guard — after all hooks
-  if (!canViewFinancials) return <Navigate to="/dashboard" replace />
+  if (!canViewGrowingFees) return <Navigate to="/dashboard" replace />
 
   // ── Summary stats ──
   const pendingRows      = ledger.filter(r => r.status !== 'paid')
@@ -1160,7 +1165,7 @@ export default function GrowingFees() {
           <h1 className="text-2xl font-bold text-gray-800">{t('growingFees.title')}</h1>
           <p className="text-sm text-gray-500 mt-0.5">{t('growingFees.subtitle')}</p>
         </div>
-        {canEdit && (
+        {canCreateGrowingFee && (
           <div className="flex items-center gap-2">
             <button
               onClick={() => setAdvModal(true)}
@@ -1259,7 +1264,7 @@ export default function GrowingFees() {
                         {totalAdv > 0 ? formatCurrency(totalAdv) : <span className="text-gray-300 font-normal">{t('growingFees.noneYet')}</span>}
                       </td>
                       <td className="px-5 py-3 text-right">
-                        {canEdit && (
+                        {canCreateGrowingFee && (
                           <button
                             onClick={() => setAdvModal(true)}
                             className="rounded-lg border border-green-500 text-green-700 hover:bg-green-50 px-3 py-1.5 text-xs font-medium transition"
@@ -1352,7 +1357,7 @@ export default function GrowingFees() {
       ) : (
         <div className="space-y-5">
           {farmGroups.map(group => (
-            <FarmGroup key={group.farm_id} group={group} onPayment={openPayment} onEdit={setEditFeeEntry} onShowHistory={openHistory} canEdit={canEdit} />
+            <FarmGroup key={group.farm_id} group={group} onPayment={openPayment} onEdit={setEditFeeEntry} onShowHistory={openHistory} canEdit={canEdit} canCreatePayment={canCreateGrowingFee} />
           ))}
         </div>
       )}

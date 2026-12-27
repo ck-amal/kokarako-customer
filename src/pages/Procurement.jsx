@@ -1091,7 +1091,10 @@ function EditProcurementModal({ proc, onClose, onSaved }) {
 
 export default function Procurement() {
   const { t, i18n } = useTranslation()
-  const { organization, canEdit, canDelete } = useAuth()
+  const { organization, can } = useAuth()
+  const canCreateProcurement = can('procurement.create')
+  const canEditProcurement   = can('procurement.edit')
+  const canDeleteProcurement = can('procurement.delete')
   const { currentStep, stepDone } = useOnboarding()
   const location = useLocation()
 
@@ -1168,7 +1171,7 @@ export default function Procurement() {
           <p className="text-sm text-gray-500 mt-0.5">All purchases — feed, chicks, medicine &amp; more</p>
         </div>
         <div className="flex items-center gap-2">
-          {canEdit && (
+          {canCreateProcurement && (
             <button
               data-tour="procurement"
               onClick={() => setModalOpen(true)}
@@ -1290,7 +1293,7 @@ export default function Procurement() {
                       <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clipRule="evenodd" />
                     </svg>
                   </th>
-                  {(canEdit || canDelete) && <th className="px-4 py-3"></th>}
+                  {(canEditProcurement || canDeleteProcurement) && <th className="px-4 py-3"></th>}
                 </tr>
               </thead>
               <tbody>
@@ -1298,7 +1301,7 @@ export default function Procurement() {
                   <Fragment key={group.purchase_group_id}>
                     {/* Group header row */}
                     <tr className="border-t-2 border-gray-100 bg-gray-50/60">
-                      <td colSpan={(canEdit || canDelete) ? 11 : 10} className="px-5 py-2.5">
+                      <td colSpan={(canEditProcurement || canDeleteProcurement) ? 11 : 10} className="px-5 py-2.5">
                         <div className="flex items-center justify-between gap-4">
                           <div className="flex items-center gap-3 flex-wrap">
                             {group.is_return_group && (
@@ -1321,7 +1324,7 @@ export default function Procurement() {
                             <span className={`text-sm font-bold ${group.totalCost < 0 ? 'text-teal-600' : 'text-gray-800'}`}>
                               {group.totalCost < 0 ? '−' : ''}{formatCurrency(Math.abs(group.totalCost))}
                             </span>
-                            {canEdit && !group.is_return_group && group.supplier_id && (
+                            {canCreateProcurement && !group.is_return_group && group.supplier_id && (
                               <button
                                 onClick={e => { e.stopPropagation(); setReturningGroup(group) }}
                                 className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 transition"
@@ -1360,10 +1363,10 @@ export default function Procurement() {
                         <td className="px-5 py-3.5">
                           <AuditInfo createdByName={r.created_by_name} createdAt={r.created_at} updatedByName={r.updated_by_name} updatedAt={r.updated_at} />
                         </td>
-                        {(canEdit || canDelete) && !r.is_return && (
+                        {(canEditProcurement || canDeleteProcurement) && !r.is_return && (
                           <td className="px-4 py-3.5" onClick={e => e.stopPropagation()}>
                             <div className="flex items-center gap-1.5">
-                              {canEdit && (
+                              {canEditProcurement && (
                                 <button
                                   onClick={() => handleEditClick(r)}
                                   className="rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 transition"
@@ -1371,7 +1374,7 @@ export default function Procurement() {
                                   Edit
                                 </button>
                               )}
-                              {canDelete && (
+                              {canDeleteProcurement && (
                                 <button
                                   onClick={() => { setDeletingProc(r); setDeleteConfirmText(''); setDeleteError('') }}
                                   className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-500 hover:bg-red-50 transition"
@@ -1382,10 +1385,10 @@ export default function Procurement() {
                             </div>
                           </td>
                         )}
-                        {(canEdit || canDelete) && r.is_return && (
+                        {(canEditProcurement || canDeleteProcurement) && r.is_return && (
                           <td className="px-4 py-3.5" onClick={e => e.stopPropagation()}>
                             <div className="flex items-center gap-1.5">
-                              {canEdit && (
+                              {canEditProcurement && (
                                 <button
                                   onClick={() => setEditingReturn(r)}
                                   className="rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 transition"
@@ -1393,7 +1396,7 @@ export default function Procurement() {
                                   Edit
                                 </button>
                               )}
-                              {canDelete && (
+                              {canDeleteProcurement && (
                                 <button
                                   onClick={() => { setDeletingReturn(r); setDeletingReturnErr('') }}
                                   className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-500 hover:bg-red-50 transition"
@@ -1499,11 +1502,11 @@ export default function Procurement() {
               </div>
               {/* Same Edit/Delete/Return actions as the table row — same handlers and state,
                   just closing this viewer first so only one modal is ever open at a time. */}
-              {(canEdit || canDelete) && (
+              {(canEditProcurement || canDeleteProcurement) && (
                 <div className="mt-3 flex items-center gap-1.5">
                   {!viewRow.is_return ? (
                     <>
-                      {canEdit && (
+                      {canEditProcurement && (
                         <button
                           onClick={() => { setViewRowId(null); handleEditClick(viewRow) }}
                           className="rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 transition"
@@ -1511,7 +1514,7 @@ export default function Procurement() {
                           Edit
                         </button>
                       )}
-                      {canEdit && !viewGroup?.is_return_group && viewGroup?.supplier_id && (
+                      {canCreateProcurement && !viewGroup?.is_return_group && viewGroup?.supplier_id && (
                         <button
                           onClick={() => { setViewRowId(null); setReturningGroup(viewGroup) }}
                           className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 transition"
@@ -1519,7 +1522,7 @@ export default function Procurement() {
                           Return
                         </button>
                       )}
-                      {canDelete && (
+                      {canDeleteProcurement && (
                         <button
                           onClick={() => { setViewRowId(null); setDeletingProc(viewRow); setDeleteConfirmText(''); setDeleteError('') }}
                           className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-500 hover:bg-red-50 transition"
@@ -1530,7 +1533,7 @@ export default function Procurement() {
                     </>
                   ) : (
                     <>
-                      {canEdit && (
+                      {canEditProcurement && (
                         <button
                           onClick={() => { setViewRowId(null); setEditingReturn(viewRow) }}
                           className="rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 transition"
@@ -1538,7 +1541,7 @@ export default function Procurement() {
                           Edit
                         </button>
                       )}
-                      {canDelete && (
+                      {canDeleteProcurement && (
                         <button
                           onClick={() => { setViewRowId(null); setDeletingReturn(viewRow); setDeletingReturnErr('') }}
                           className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-500 hover:bg-red-50 transition"
@@ -1552,7 +1555,7 @@ export default function Procurement() {
               )}
             </>
           }
-          canDelete={canEdit}
+          canDelete={canEditProcurement}
           onClose={() => setViewRowId(null)}
           onDeleted={(a) => setAttByRow(prev => ({ ...prev, [viewRowId]: (prev[viewRowId] || []).filter(x => x.id !== a.id) }))}
         />

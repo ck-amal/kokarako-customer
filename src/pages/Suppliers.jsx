@@ -458,7 +458,7 @@ function RecordPaymentModal({ suppliers, initialSupplierId, onClose, onSaved }) 
 
 // ─── Supplier card ────────────────────────────────────────────────────────────
 
-function SupplierCard({ supplier, onEdit, onPayment, onDelete, onClick, canEdit, canDelete }) {
+function SupplierCard({ supplier, onEdit, onPayment, onDelete, onClick, canEdit, canDelete, canPay }) {
   const { t } = useTranslation()
   const { outstanding } = supplier
   const isPaid   = outstanding <= 0
@@ -509,7 +509,7 @@ function SupplierCard({ supplier, onEdit, onPayment, onDelete, onClick, canEdit,
               {t('common.edit')}
             </button>
           )}
-          {canEdit && (
+          {canPay && (
             <button
               onClick={onPayment}
               className={`rounded-lg px-3 py-1 text-xs font-semibold text-white transition ${
@@ -529,7 +529,12 @@ function SupplierCard({ supplier, onEdit, onPayment, onDelete, onClick, canEdit,
 
 export default function Suppliers() {
   const navigate = useNavigate()
-  const { organization, canViewFinancials, canEdit, canDelete } = useAuth()
+  const { organization, can } = useAuth()
+  const canViewSuppliers = can('menu.suppliers')
+  const canEdit          = can('contacts.edit')
+  const canDelete        = can('contacts.delete')
+  const canCreateContact = can('contacts.create')
+  const canCreatePayment = can('supplier_payments.create')
   const { t } = useTranslation()
   const { currentStep, stepDone } = useOnboarding()
   const [suppliers, setSuppliers]         = useState([])
@@ -583,7 +588,7 @@ export default function Suppliers() {
   useEffect(() => { fetchData() }, [])
 
   // Guard — after all hooks
-  if (!canViewFinancials) return <Navigate to="/dashboard" replace />
+  if (!canViewSuppliers) return <Navigate to="/dashboard" replace />
 
   const totalOutstanding = suppliers.reduce((s, sup) => s + sup.outstanding, 0)
 
@@ -609,21 +614,25 @@ export default function Suppliers() {
           <h1 className="text-2xl font-bold text-gray-800">{t('suppliers.title')}</h1>
           <p className="text-sm text-gray-500 mt-0.5">Manage your suppliers and outstanding payments</p>
         </div>
-        {canEdit && (
+        {(canCreatePayment || canCreateContact) && (
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => { setPaySupplier(null); setPayModalOpen(true) }}
-              className="inline-flex items-center gap-2 rounded-lg border border-amber-400 text-amber-700 hover:bg-amber-50 px-4 py-2 text-sm font-semibold transition"
-            >
-              💳 {t('suppliers.recordPayment')}
-            </button>
-            <button
-              data-tour="suppliers"
-              onClick={() => setAddModal(true)}
-              className="inline-flex items-center gap-2 rounded-lg bg-amber-500 hover:bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition"
-            >
-              <span className="text-base leading-none">+</span> {t('suppliers.addSupplier')}
-            </button>
+            {canCreatePayment && (
+              <button
+                onClick={() => { setPaySupplier(null); setPayModalOpen(true) }}
+                className="inline-flex items-center gap-2 rounded-lg border border-amber-400 text-amber-700 hover:bg-amber-50 px-4 py-2 text-sm font-semibold transition"
+              >
+                💳 {t('suppliers.recordPayment')}
+              </button>
+            )}
+            {canCreateContact && (
+              <button
+                data-tour="suppliers"
+                onClick={() => setAddModal(true)}
+                className="inline-flex items-center gap-2 rounded-lg bg-amber-500 hover:bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition"
+              >
+                <span className="text-base leading-none">+</span> {t('suppliers.addSupplier')}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -672,6 +681,7 @@ export default function Suppliers() {
               onDelete={e => { e.stopPropagation?.(); setDeleteSupplier(s) }}
               canEdit={canEdit}
               canDelete={canDelete}
+              canPay={canCreatePayment}
             />
           ))}
         </div>

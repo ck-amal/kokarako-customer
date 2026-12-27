@@ -1046,7 +1046,19 @@ export default function FarmDetail() {
   const { id } = useParams()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const { organization, user, canEdit, canDelete, canRecordOperations, canViewFinancials } = useAuth()
+  const { organization, user, can, canViewFinancials, canEdit: canEditLegacy } = useAuth()
+  const canEdit   = can('farms.edit')
+  const canCreateBatch = can('batches.create')
+  const canEditBatch   = can('batches.edit')
+  const canDeleteBatch = can('batches.delete')
+  const canCreateDistribution = can('distributions.create')
+  const canEditDistribution   = can('distributions.edit')
+  const canDeleteDistribution = can('distributions.delete')
+  const canCreateReturn       = can('returns.create')
+  const canCreateSale  = can('sales.create')
+  const canCreateGrowingFee = can('growing_fees.create')
+  const canDeleteGrowingFee = can('growing_fees.delete')
+  const canCreateVisit = can('visits.create')
   const { t, i18n } = useTranslation()
 
   const [farm,                 setFarm]                = useState(null)
@@ -1633,7 +1645,7 @@ export default function FarmDetail() {
             const activeAdvTotal = farmAdvances.reduce((s, r) => s + Number(r.amount || 0), 0)
             const farmLevelAdvTotal = farmLevelAdvances.reduce((s, r) => s + Number(r.amount || 0), 0)
 
-            if (!canEdit && !hasActiveBatch && growingFeeLedger.length === 0 && farmLevelAdvances.length === 0) return null
+            if (!canCreateGrowingFee && !hasActiveBatch && growingFeeLedger.length === 0 && farmLevelAdvances.length === 0) return null
             return (
               <div style={{ backgroundColor: 'var(--surface)', borderColor: outstanding > 0 ? '#fca5a5' : 'var(--border)' }} className="rounded-xl border shadow-sm p-5">
                 <div className="flex items-center justify-between mb-3">
@@ -1680,7 +1692,7 @@ export default function FarmDetail() {
                           <span className="text-amber-700">{fmtDate(adv.payment_date)}{adv.notes ? ` · ${adv.notes}` : ''}</span>
                           <div className="flex items-center gap-2">
                             <span className="font-semibold text-amber-800">{formatCurrency(adv.amount)}</span>
-                            {canDelete && (
+                            {canDeleteGrowingFee && (
                               <button
                                 onClick={() => deleteAdvance(adv)}
                                 className="rounded px-2 py-1 text-xs font-semibold bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition"
@@ -1707,7 +1719,7 @@ export default function FarmDetail() {
                       {t('farms.recordPaymentArrow')}
                     </a>
                   )}
-                  {canEdit && (
+                  {canCreateGrowingFee && (
                     <button
                       onClick={() => { setAdvanceBatchId(null); setAdvanceModal(true) }}
                       className="flex-1 rounded-lg border border-green-600 text-green-700 hover:bg-green-50 px-4 py-2 text-sm font-semibold transition"
@@ -1774,7 +1786,7 @@ export default function FarmDetail() {
           {/* Header row */}
           <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
             <h2 className="text-base font-semibold text-gray-800">{t('batches.batchesTitle')}</h2>
-            {canEdit && (
+            {canCreateBatch && (
               <button
                 onClick={() => setBatchModal(true)}
                 className="rounded-lg bg-amber-500 hover:bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition"
@@ -1853,7 +1865,7 @@ export default function FarmDetail() {
               {batchStatusFilter === 'active' && !batchDateFrom && !batchDateTo && !batchSearch ? (
                 <>
                   <p className="text-sm font-medium text-gray-600 mb-3">{t('batches.noActiveBatchesFarm')}</p>
-                  {canEdit && (
+                  {canCreateBatch && (
                     <button
                       onClick={() => setBatchModal(true)}
                       className="rounded-lg bg-amber-500 hover:bg-amber-600 px-4 py-2 text-sm font-semibold text-white transition"
@@ -1960,7 +1972,7 @@ export default function FarmDetail() {
                         </td>
                         <td className="px-5 py-4 text-right" onClick={e => e.stopPropagation()}>
                           <div className="flex items-center gap-2 justify-end">
-                            {canEdit && (
+                            {canEditBatch && (
                               <button
                                 onClick={() => setEditingBatch(b)}
                                 className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 transition"
@@ -1968,7 +1980,7 @@ export default function FarmDetail() {
                                 {t('common.edit')}
                               </button>
                             )}
-                            {canDelete && (
+                            {canDeleteBatch && (
                               <button
                                 onClick={() => { setDeletingBatch(b); setDeleteConfirmText(''); setDeleteBatchError('') }}
                                 className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-500 hover:bg-red-50 transition"
@@ -1993,7 +2005,7 @@ export default function FarmDetail() {
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
           <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
             <h2 className="text-base font-semibold text-gray-800">{t('distributions.historyTitle', { count: distributions.length + allChickProcurement.length })}</h2>
-            {canRecordOperations && (
+            {canCreateDistribution && (
               <button
                 onClick={() => setDistModal(true)}
                 className="rounded-lg bg-green-600 hover:bg-green-700 px-3 py-1.5 text-xs font-semibold text-white transition"
@@ -2081,7 +2093,7 @@ export default function FarmDetail() {
                           </td>
                           <td className="px-4 py-3"></td>
                           <td className="px-5 py-3 text-right">
-                            {canEdit && (
+                            {canEditLegacy && (
                               <button
                                 onClick={() => setEditingChickPlacement({ ...row, batchObj })}
                                 className="text-xs text-indigo-600 hover:text-indigo-800 font-medium hover:underline"
@@ -2145,7 +2157,7 @@ export default function FarmDetail() {
                         <td className="px-4 py-3"><AuditInfo createdByName={d.created_by_name} createdAt={d.created_at} updatedByName={d.updated_by_name} updatedAt={d.updated_at} /></td>
                         <td className="px-5 py-3 text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            {canEdit && (
+                            {canEditDistribution && (
                               <button
                                 onClick={() => setEditingDist(d)}
                                 className="rounded px-2 py-1 text-xs font-medium bg-blue-50 text-blue-600 border border-blue-200 hover:bg-blue-100 transition"
@@ -2153,7 +2165,7 @@ export default function FarmDetail() {
                                 Edit
                               </button>
                             )}
-                            {canReturn && canRecordOperations && (
+                            {canReturn && canCreateReturn && (
                               <button
                                 onClick={() => setReturnModal(d)}
                                 className="rounded px-2 py-1 text-xs font-medium bg-orange-50 text-orange-600 border border-orange-200 hover:bg-orange-100 transition"
@@ -2161,7 +2173,7 @@ export default function FarmDetail() {
                                 {t('distributions.returnBtn')}
                               </button>
                             )}
-                            {canDelete && (
+                            {canDeleteDistribution && (
                               <button
                                 onClick={() => deleteDistribution(d)}
                                 className="rounded px-2 py-1 text-xs font-medium bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition"
@@ -2194,7 +2206,7 @@ export default function FarmDetail() {
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
           <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
             <h2 className="text-base font-semibold text-gray-800">Sales ({sales.length})</h2>
-            {canRecordOperations && (
+            {canCreateSale && (
               <button
                 onClick={() => setSaleModal(true)}
                 className="rounded-lg bg-amber-500 hover:bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition"
@@ -2259,7 +2271,7 @@ export default function FarmDetail() {
               <h2 className="text-base font-semibold text-gray-800">Stock at Farm</h2>
               <p className="text-xs text-gray-400 mt-0.5">Items physically present at this farm. Updated automatically on distribution. Adjust after physical stocktake.</p>
             </div>
-            {canRecordOperations && (
+            {canCreateDistribution && (
               <button
                 onClick={() => setDistModal(true)}
                 className="rounded-lg bg-green-600 hover:bg-green-700 px-3 py-1.5 text-xs font-semibold text-white transition"
@@ -2303,7 +2315,7 @@ export default function FarmDetail() {
                           {fmtDate(fs.updated_at)}
                         </td>
                         <td className="px-5 py-4 text-right">
-                          {canEdit && (
+                          {canEditLegacy && (
                             <button
                               onClick={() => setEditingFarmStock(fs)}
                               className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 transition"
@@ -2330,7 +2342,7 @@ export default function FarmDetail() {
               <h2 className="text-base font-semibold text-gray-800">Farm Visits</h2>
               <p className="text-xs text-gray-400 mt-0.5">Visit history with mortality recorded per batch</p>
             </div>
-            {canRecordOperations && (
+            {canCreateVisit && (
               <button
                 onClick={() => setVisitModal(true)}
                 className="rounded-lg bg-green-600 hover:bg-green-700 px-3 py-1.5 text-xs font-semibold text-white transition"
@@ -2344,7 +2356,7 @@ export default function FarmDetail() {
             <div className="py-14 text-center text-gray-400">
               <p className="text-4xl mb-2">🚜</p>
               <p className="text-sm font-medium text-gray-500 mb-1">No visits recorded yet</p>
-              {canRecordOperations && (
+              {canCreateVisit && (
                 <button onClick={() => setVisitModal(true)} className="mt-2 text-xs text-green-600 hover:underline font-medium">
                   Record the first visit
                 </button>

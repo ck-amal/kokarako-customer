@@ -364,7 +364,7 @@ function TierLadder({ tiers }) {
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function GrowingFeeSettings() {
-  const { organization, userRole } = useAuth()
+  const { organization, can } = useAuth()
   const { t } = useTranslation()
   const { currentStep, stepDone } = useOnboarding()
   const [tiers, setTiers] = useState([])
@@ -400,7 +400,7 @@ export default function GrowingFeeSettings() {
   useEffect(() => { loadTiers() }, [loadTiers])
 
   // Guard — owner only, after all hooks
-  if (userRole !== 'owner') return <Navigate to="/dashboard" replace />
+  if (!can('settings.growing_fee_config')) return <Navigate to="/dashboard" replace />
 
   // ── Open / close modal ────────────────────────────────────────────────────
 

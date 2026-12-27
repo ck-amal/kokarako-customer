@@ -152,29 +152,82 @@ organisation's actual roles (including custom ones).
 - `ProtectedRoute` — new `requirePerm` prop; every route in `App.jsx` is
   tagged with its menu permission, so navigating directly to a URL you
   don't have access to redirects to `/dashboard` (verified — see Testing).
-- The 19 existing pages that use `canEdit` / `canDelete` /
-  `canViewFinancials` / `canRecordOperations` / `canManageUsers` were left
-  untouched — those booleans still work, unchanged, driven by `base_role`.
-  This is the main scope boundary of tonight's work (see below).
+- **Every page that showed Edit/Delete/Record buttons has been rewired** to
+  the new fine-grained permissions (see "Action-level wiring" below) — the
+  5 legacy booleans are no longer the default; they're now only used in the
+  handful of spots that are genuinely still coarse (see that section).
+
+## Action-level wiring (every page, done)
+
+All 17 page components that used the 5 legacy booleans
+(`canEdit`/`canDelete`/`canViewFinancials`/`canRecordOperations`/
+`canManageUsers`) were gone through one by one and rewired to call
+`can('<domain>.create'|'edit'|'delete')` directly, matching each button to
+the actual table/action it performs — not a blanket swap. This surfaced and
+fixed several real mismatches along the way:
+
+- **Sales.jsx and BatchDetail.jsx** had a local `canManageSales` /
+  `canManageSales` ad-hoc check that included `accountant`, but the `sales`
+  table's RLS never allowed accountant to update/delete — so an accountant
+  clicking Edit or Delete on a sale was always silently rejected by the
+  database. Now correctly split into `sales.edit` (Confirm + Edit) and
+  `sales.delete` (Delete), which accountant genuinely doesn't have.
+- **BatchDetail.jsx's "Recalculate Growing Fee"** button (for a batch that
+  already has a ledger entry) actually deletes-then-reinserts the ledger row,
+  requiring both `growing_fees.create` and `growing_fees.delete` — but the
+  first-time "Calculate Growing Fee" button (no existing ledger) only
+  inserts, so it needed `growing_fees.create` alone. These are now gated
+  differently even though they're the same button label.
+- Buttons that write to a table deliberately **not** migrated to
+  `has_permission()` (the "infra" tables: `stock`, `farm_stock`,
+  `batch_chick_purchases`, `transactions`) were left on the legacy
+  `base_role`-driven booleans, aliased as `canEditLegacy`/`canDeleteLegacy`
+  where needed alongside the new ones in the same file (e.g. `FarmDetail.jsx`
+  uses both: `batches.edit` for the Edit Batch button, `canEditLegacy` for
+  the farm-stock "Adjust" button and the chick-placement edit).
+- A few pages had an internal page-level guard
+  (`if (!canViewFinancials) return <Navigate>`) that was stricter than the
+  route's own `menu.*` permission — meaning a custom role granted the menu
+  but not matching the old `base_role` set would see the sidebar link but
+  get redirected away immediately. Fixed by swapping those internal guards
+  to check the matching `menu.*` permission instead (`Expenses.jsx`,
+  `CatalogSettings.jsx`, `GrowingFees.jsx`, `GrowingFeeSettings.jsx`,
+  `AccountsPage.jsx`, `Suppliers.jsx`, `SupplierDetail.jsx`,
+  `VendorDetail.jsx`).
+- `FixedAssets.jsx` was **left untouched** — there is no `assets.*`
+  permission domain, and the underlying `fixed_assets` table doesn't exist
+  in UAT at all (confirmed; likely a stale/incomplete feature), so there was
+  nothing safe to wire it to without guessing at a production-only schema.
+- `src/pages/OrgSettings.jsx` and `src/pages/TeamSettings.jsx` are dead code
+  — not imported or routed anywhere (superseded by the tabs inside
+  `Profile.jsx`) — left alone.
+- `CashCollection.jsx`'s "Receivables" sub-tab visibility still uses
+  `canViewFinancials` rather than a new permission, because it's a view
+  *within* a page (not a separate route) and the roles that could see it
+  (owner/manager/accountant) don't line up with any single existing
+  permission's default grant — a `cash_collection.view_receivables`-style
+  permission would be the clean fix, left as a follow-up rather than
+  guessed at.
+
+Verified live (not just read from source) with the same Playwright +
+direct-REST approach as before: granted the "Minimal QA" test role
+`farms.edit` only (no `farms.create`, no `batches.create`) and confirmed on
+the real Farms page — logged in as that user — that the page-level "+ Add
+Farm" button was hidden, the per-farm "Edit" button was shown, and the
+per-farm "+ Add Batch" button was hidden, exactly matching the three
+different permissions those three buttons now check.
 
 ## What's NOT done — a real, scoped list
 
-1. **Per-button action gating on existing pages.** The 19 pages that show
-   Edit/Delete/Record buttons still gate them with the 5 coarse legacy
-   booleans (derived from `base_role`), not the new fine-grained
-   permissions. For the 4 default roles this is invisible — behaviour is
-   identical. For a **custom** role, it means: RLS is always correct (a
-   custom role without `sales.delete` genuinely cannot delete a sale, full
-   stop, verified), but a button it can't use might still render, and show a
-   permission error from the server on click rather than being hidden.
-   Closing this gap means replacing `canEdit`/`canDelete` call-sites page by
-   page with `can('sales.edit')` etc. — mechanical but sizeable; a real
-   follow-up task, not something to rush through unsupervised.
-2. **Reporting/P&L breakdown by sale category** and **mobile app parity**
+1. **Reporting/P&L breakdown by sale category** and **mobile app parity**
    for the sale-categories feature — these were already-known follow-ups
    from the previous feature, untouched tonight, still pending.
-3. The handful of infra tables listed above stay on the coarse `base_role`
-   tier rather than fine-grained permissions (by design — see above).
+2. The handful of infra tables listed above stay on the coarse `base_role`
+   tier rather than fine-grained permissions (by design — see above), and
+   `FixedAssets.jsx` / the dead `OrgSettings.jsx` / `TeamSettings.jsx` files
+   as noted above.
+3. `CashCollection.jsx`'s Receivables sub-tab visibility (see above) — a
+   minor, identified gap, not a guess.
 
 ## Testing performed (this session, on UAT)
 

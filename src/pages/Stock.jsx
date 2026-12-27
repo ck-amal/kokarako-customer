@@ -457,7 +457,8 @@ function AdjustStockModal({ item, organization, user, onClose, onSaved }) {
 
 export default function Stock() {
   const { t, i18n } = useTranslation()
-  const { organization, user, canEdit } = useAuth()
+  const { organization, user, canEdit, can } = useAuth()
+  const canEditCatalog = can('catalog.edit')
   const [ledger,         setLedger]         = useState([])
   const [reorderMap,     setReorderMap]     = useState({})
   const [kgPerUnitMap,   setKgPerUnitMap]   = useState({})
@@ -758,7 +759,7 @@ export default function Stock() {
                       </td>
                       <td className="px-5 py-3.5 text-right" onClick={e => e.stopPropagation()}>
                         {item.item_type === 'feed' ? (
-                          canEdit ? (
+                          canEditCatalog ? (
                             <button
                               onClick={() => { setKgEditItem(item); setKgEditVal(item.kgPerUnit != null ? String(item.kgPerUnit) : '') }}
                               className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${item.kgPerUnit != null ? 'border-green-200 text-green-700 hover:bg-green-50' : 'border-amber-200 text-amber-700 hover:bg-amber-50'}`}

@@ -242,10 +242,20 @@ export default function BatchDetail() {
   const { farmId, batchId } = useParams()
   const navigate = useNavigate()
   const { t } = useTranslation()
-  const { organization, user, userRole, canEdit, canDelete, canRecordOperations, canViewFinancials } = useAuth()
+  const { organization, user, can, canViewFinancials, canEdit: canEditLegacy, canDelete: canDeleteLegacy } = useAuth()
+  const canEdit    = can('batches.edit')
+  const canCreateDistribution = can('distributions.create')
+  const canEditDistribution   = can('distributions.edit')
+  const canDeleteDistribution = can('distributions.delete')
+  const canCreateReturn       = can('returns.create')
+  const canCreateSale  = can('sales.create')
+  const canEditSale    = can('sales.edit')
+  const canDeleteSale  = can('sales.delete')
+  const canCreateGrowingFee = can('growing_fees.create')
+  const canEditGrowingFee   = can('growing_fees.edit')
+  const canDeleteGrowingFee = can('growing_fees.delete')
   const { currentStep, stepDone } = useOnboarding()
   const { categories: saleCategories } = useActiveSaleCategories(organization?.id)
-  const canManageSales = ['owner', 'manager', 'accountant'].includes(userRole)
   const SALE_STATUS_STYLE = { pending: 'bg-amber-100 text-amber-700', confirmed: 'bg-green-100 text-green-700' }
   const SALE_STATUS_LABEL = { pending: 'Pending', confirmed: 'Confirmed' }
   const [editingSale, setEditingSale] = useState(null)
@@ -1890,7 +1900,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
           <h3 style={{ color: 'var(--text)' }} className="text-sm font-semibold">
             {t('batches.distributions')} ({distributions.length + chickPurchases.length})
           </h3>
-          {canRecordOperations && (
+          {canCreateDistribution && (
             <button
               onClick={() => setDistModal(true)}
               className="rounded-lg bg-green-600 hover:bg-green-700 px-3 py-1.5 text-xs font-semibold text-white transition"
@@ -2010,7 +2020,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                       <td className="px-4 py-3"><AuditInfo createdByName={d.created_by_name} createdAt={d.created_at} updatedByName={d.updated_by_name} updatedAt={d.updated_at} /></td>
                       <td className="px-5 py-3 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          {canEdit && (
+                          {canEditDistribution && (
                             <button
                               onClick={() => setEditingDist({ ...d, farm_id: farmId })}
                               className="rounded px-2 py-1 text-xs font-medium bg-blue-50 text-blue-600 border border-blue-200 hover:bg-blue-100 transition"
@@ -2018,7 +2028,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                               Edit
                             </button>
                           )}
-                          {canReturn && canRecordOperations && (
+                          {canReturn && canCreateReturn && (
                             <button
                               onClick={() => setReturnModal({ ...d, farm_id: farmId })}
                               className="rounded px-2 py-1 text-xs font-medium bg-orange-50 text-orange-600 border border-orange-200 hover:bg-orange-100 transition"
@@ -2026,7 +2036,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                               {t('batches.return')}
                             </button>
                           )}
-                          {canDelete && (
+                          {canDeleteDistribution && (
                             <button
                               onClick={() => deleteDistribution({ ...d, farm_id: farmId })}
                               className="rounded px-2 py-1 text-xs font-medium bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition"
@@ -2077,7 +2087,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
           <h3 style={{ color: 'var(--text)' }} className="text-sm font-semibold">
             {t('batches.sales')} ({sales.length})
           </h3>
-          {canRecordOperations && (
+          {canCreateSale && (
             <button
               onClick={() => { setSaleForm({ vendor_id: vendors[0]?.id || '', category_id: saleCategories[0]?.id || '', kg_sold: '', price_per_kg: '', date: new Date().toISOString().slice(0, 10) }); setActionError(''); setSaleModal(true) }}
               className="rounded-lg bg-amber-500 hover:bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition"
@@ -2126,7 +2136,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                         <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${SALE_STATUS_STYLE[s.status] || SALE_STATUS_STYLE.pending}`}>
                           {SALE_STATUS_LABEL[s.status] || s.status}
                         </span>
-                        {canManageSales && s.status === 'pending' && (
+                        {canEditSale && s.status === 'pending' && (
                           <button onClick={() => confirmSale(s)}
                             className="rounded-md bg-green-600 hover:bg-green-700 px-2 py-1 text-[11px] font-semibold text-white transition">Confirm</button>
                         )}
@@ -2141,14 +2151,16 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                               className={`absolute right-0 z-50 w-44 rounded-xl bg-white shadow-xl border border-gray-100 py-1 text-sm ${i >= sales.length - 2 ? 'bottom-9' : 'top-9'}`}
                               onClick={e => e.stopPropagation()}
                             >
-                              {canManageSales && (
-                                <>
-                                  <button onClick={() => { setOpenSaleMenu(null); openEditSale(s) }}
-                                    className="w-full text-left px-4 py-2 hover:bg-gray-50 text-gray-700">Edit</button>
-                                  <button onClick={() => { setOpenSaleMenu(null); deleteSale(s) }}
-                                    className="w-full text-left px-4 py-2 hover:bg-red-50 text-red-600">Delete</button>
-                                  <div className="border-t border-gray-100 my-1" />
-                                </>
+                              {canEditSale && (
+                                <button onClick={() => { setOpenSaleMenu(null); openEditSale(s) }}
+                                  className="w-full text-left px-4 py-2 hover:bg-gray-50 text-gray-700">Edit</button>
+                              )}
+                              {canDeleteSale && (
+                                <button onClick={() => { setOpenSaleMenu(null); deleteSale(s) }}
+                                  className="w-full text-left px-4 py-2 hover:bg-red-50 text-red-600">Delete</button>
+                              )}
+                              {(canEditSale || canDeleteSale) && (
+                                <div className="border-t border-gray-100 my-1" />
                               )}
                               <button onClick={() => { setOpenSaleMenu(null); printSaleInvoice(s) }}
                                 className="w-full text-left px-4 py-2 hover:bg-gray-50 text-gray-700">🖨 Print Invoice</button>
@@ -2193,7 +2205,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-amber-700">{formatCurrency(adv.amount)}</span>
-                    {canDelete && (
+                    {canDeleteGrowingFee && (
                       <button
                         onClick={() => deleteAdvance(adv)}
                         className="rounded px-2 py-1 text-xs font-medium bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition"
@@ -2212,7 +2224,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
           ) : (
             <p style={{ color: 'var(--text-muted)' }} className="text-xs italic mb-3">{t('growingFees.noAdvances')}</p>
           )}
-          {canEdit && (
+          {canCreateGrowingFee && (
             <button
               onClick={() => { setActionError(''); setAdvanceModal(true) }}
               className="w-full rounded-lg border border-green-600 text-green-700 hover:bg-green-50 px-4 py-2 text-sm font-semibold transition"
@@ -2278,7 +2290,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
             Growing fee was not calculated automatically. This can happen if no fee configuration is set up, or if the FCR could not be determined.
           </p>
           {actionError && <p className="text-xs text-red-600 mb-3">{actionError}</p>}
-          {canEdit && (
+          {canCreateGrowingFee && (
             <button
               onClick={recalcGrowingFee}
               disabled={saving}
@@ -2307,7 +2319,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
             <div className="flex items-center justify-between mb-4">
               <h3 style={{ color: 'var(--text)' }} className="text-sm font-semibold">{t('growingFees.title')}</h3>
               <div className="flex items-center gap-2">
-                {canEdit && status !== 'paid' && (
+                {canEditGrowingFee && status !== 'paid' && (
                   <button
                     onClick={() => { setActionError(''); setShowEditFeeModal(true) }}
                     className="text-xs text-blue-600 hover:text-blue-800 px-2 py-1 rounded border border-blue-200 hover:bg-blue-50 transition"
@@ -2318,7 +2330,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                 <span className="text-xs font-semibold rounded-full px-3 py-1 capitalize" style={{ backgroundColor: statusBg, color: statusColor }}>{status}</span>
               </div>
             </div>
-            {canDelete && advances.length > 0 && (
+            {canDeleteGrowingFee && advances.length > 0 && (
               <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
                 <p className="text-xs font-semibold text-amber-800 mb-2">Advances Given — manage</p>
                 <div className="space-y-2">
@@ -2434,7 +2446,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                 {t('growingFees.recordPaymentLink')}
               </a>
             )}
-            {canEdit && status !== 'paid' && status !== 'overpaid' && (
+            {canCreateGrowingFee && canDeleteGrowingFee && status !== 'paid' && status !== 'overpaid' && (
               <button
                 onClick={recalcGrowingFee}
                 disabled={saving}
@@ -2655,7 +2667,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                     <span className="text-base font-bold text-red-600">
                       {Number(r.mortality_count).toLocaleString('en-IN')} dead
                     </span>
-                    {canEdit && (
+                    {canEditLegacy && (
                       <button
                         onClick={() => openMortalityEdit(r)}
                         className="rounded px-2 py-1 text-xs font-medium bg-blue-50 text-blue-600 border border-blue-200 hover:bg-blue-100 transition"
@@ -2663,7 +2675,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                         Edit
                       </button>
                     )}
-                    {canDelete && (
+                    {canDeleteLegacy && (
                       <button
                         onClick={() => deleteMortalityEntry(r)}
                         className="rounded px-2 py-1 text-xs font-medium bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition"

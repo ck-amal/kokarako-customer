@@ -393,7 +393,7 @@ function DeleteModal({ farm, onClose, onDeleted }) {
 
 // ─── Farm Card ────────────────────────────────────────────────────────────────
 
-function FarmCard({ farm, batchInfo, onEdit, onDelete, onAdvance, onAddBatch, onClick, canEdit, canDelete }) {
+function FarmCard({ farm, batchInfo, onEdit, onDelete, onAdvance, onAddBatch, onClick, canAddBatch, canEditFarm, canDeleteFarm }) {
   const { t } = useTranslation()
   const { activeBatchCount = 0, liveChicks = 0, nextHarvestDays = null, totalBatches = 0 } = batchInfo || {}
   const hasActive = activeBatchCount > 0
@@ -467,7 +467,7 @@ function FarmCard({ farm, batchInfo, onEdit, onDelete, onAdvance, onAddBatch, on
 
       {/* Right: action buttons */}
       <div className="flex flex-col items-end gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
-        {!hasActive && canEdit && (
+        {!hasActive && canAddBatch && (
           <button
             onClick={onAddBatch}
             className="rounded-lg bg-amber-500 hover:bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition"
@@ -476,7 +476,7 @@ function FarmCard({ farm, batchInfo, onEdit, onDelete, onAdvance, onAddBatch, on
           </button>
         )}
         <div className="flex gap-1.5">
-          {canEdit && (
+          {canEditFarm && (
             <button
               onClick={onEdit}
               className="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-xs font-semibold text-gray-600 hover:bg-gray-50 transition"
@@ -484,7 +484,7 @@ function FarmCard({ farm, batchInfo, onEdit, onDelete, onAdvance, onAddBatch, on
               {t('common.edit')}
             </button>
           )}
-          {canDelete && (
+          {canDeleteFarm && (
             <button
               onClick={onDelete}
               className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-500 hover:bg-red-50 transition"
@@ -502,7 +502,11 @@ function FarmCard({ farm, batchInfo, onEdit, onDelete, onAdvance, onAddBatch, on
 
 export default function Farms() {
   const navigate = useNavigate()
-  const { organization, canEdit, canDelete } = useAuth()
+  const { organization, can } = useAuth()
+  const canCreateFarm  = can('farms.create')
+  const canEditFarm    = can('farms.edit')
+  const canDeleteFarm  = can('farms.delete')
+  const canAddBatch    = can('batches.create')
   const { t } = useTranslation()
   const { currentStep, stepDone } = useOnboarding()
 
@@ -591,7 +595,7 @@ export default function Farms() {
           <h1 className="text-2xl font-bold text-gray-800">{t('farms.title')}</h1>
           <p className="text-sm text-gray-500 mt-0.5">Manage your farm locations</p>
         </div>
-        {canEdit && (
+        {canCreateFarm && (
           <div className="flex flex-col items-end gap-1">
             <button
               data-tour="farm"
@@ -609,7 +613,7 @@ export default function Farms() {
       </div>
 
       {/* Plan limit notice */}
-      {canEdit && atFarmLimit && (
+      {canCreateFarm && atFarmLimit && (
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <span>Farm limit reached ({farmCount} / {maxFarms}). Upgrade your plan to add more.</span>
           <Link to="/settings/organization" className="font-semibold text-amber-700 underline hover:text-amber-900 whitespace-nowrap">
@@ -668,7 +672,7 @@ export default function Farms() {
             {farms.length === 0 ? t('farms.noFarms') : 'No farms match your filter'}
           </p>
           {farms.length === 0 ? (
-            canEdit && (
+            canCreateFarm && (
               <button
                 onClick={() => { setEditingFarm(null); setModalOpen(true) }}
                 disabled={atFarmLimit}
@@ -698,8 +702,9 @@ export default function Farms() {
               onDelete={() => setDeletingFarm(farm)}
               onAdvance={() => setAdvanceFarm(farm)}
               onAddBatch={() => setNewBatchFarm(farm)}
-              canEdit={canEdit}
-              canDelete={canDelete}
+              canAddBatch={canAddBatch}
+              canEditFarm={canEditFarm}
+              canDeleteFarm={canDeleteFarm}
             />
           ))}
         </div>

@@ -1078,7 +1078,7 @@ function TransferModal({ accounts, onClose, onSaved }) {
 
 // ─── Account Card ─────────────────────────────────────────────────────────────
 
-function AccountCard({ account, txns, selected, onClick, onEdit }) {
+function AccountCard({ account, txns, selected, onClick, onEdit, canEdit }) {
   const { t } = useTranslation()
   const { start: ms, end: me } = monthRange()
 
@@ -1112,10 +1112,12 @@ function AccountCard({ account, txns, selected, onClick, onEdit }) {
           <span className="text-xs text-green-600 font-medium">▲ {formatCurrency(monthIn)}</span>
           <span className="text-xs text-red-500 font-medium">▼ {formatCurrency(monthOut)}</span>
         </div>
-        <button
-          onClick={e => { e.stopPropagation(); onEdit() }}
-          className="text-xs text-gray-400 hover:text-amber-600 transition"
-        >✏️ {t('common.edit')}</button>
+        {canEdit && (
+          <button
+            onClick={e => { e.stopPropagation(); onEdit() }}
+            className="text-xs text-gray-400 hover:text-amber-600 transition"
+          >✏️ {t('common.edit')}</button>
+        )}
       </div>
     </div>
   )
@@ -1267,7 +1269,10 @@ function EditTransactionModal({ txn, accounts, onClose, onSaved }) {
 }
 
 export default function AccountsPage() {
-  const { organization, canViewFinancials, canEdit } = useAuth()
+  const { organization, canEdit, can } = useAuth()
+  const canViewAccounts = can('menu.accounts')
+  const canCreateAccount = can('accounts.create')
+  const canEditAccount   = can('accounts.edit')
   const { t } = useTranslation()
 
   const DATE_PRESETS = [
@@ -1319,7 +1324,7 @@ export default function AccountsPage() {
   useEffect(() => { fetchData() }, [])
 
   // Guard — after all hooks
-  if (!canViewFinancials) return <Navigate to="/dashboard" replace />
+  if (!canViewAccounts) return <Navigate to="/dashboard" replace />
 
   function applyPreset(preset) {
     setActivePreset(preset.key)
@@ -1351,24 +1356,30 @@ export default function AccountsPage() {
           <h1 className="text-2xl font-bold text-gray-800">{t('accounts.title')}</h1>
           <p className="text-sm text-gray-500 mt-0.5">{t('accounts.subtitle')}</p>
         </div>
-        {canEdit && (
+        {(canEdit || canCreateAccount) && (
           <div className="flex items-center gap-2">
-            <button onClick={() => setBulkModal(true)}
-              className="rounded-lg border border-amber-300 px-4 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50 transition">
-              📋 {t('accounts.bulkEntry.title')}
-            </button>
-            <button onClick={() => setTransferModal(true)}
-              className="rounded-lg border border-sky-300 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50 transition">
-              ⇄ {t('accounts.transfer.title')}
-            </button>
-            <button onClick={() => setManualModal(true)}
-              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition">
-              {t('accounts.manualEntry')}
-            </button>
-            <button onClick={() => setAddAccModal(true)}
-              className="inline-flex items-center gap-2 rounded-lg bg-amber-500 hover:bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition">
-              <span>+</span> {t('accounts.addAccount')}
-            </button>
+            {canEdit && (
+              <>
+                <button onClick={() => setBulkModal(true)}
+                  className="rounded-lg border border-amber-300 px-4 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50 transition">
+                  📋 {t('accounts.bulkEntry.title')}
+                </button>
+                <button onClick={() => setTransferModal(true)}
+                  className="rounded-lg border border-sky-300 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50 transition">
+                  ⇄ {t('accounts.transfer.title')}
+                </button>
+                <button onClick={() => setManualModal(true)}
+                  className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition">
+                  {t('accounts.manualEntry')}
+                </button>
+              </>
+            )}
+            {canCreateAccount && (
+              <button onClick={() => setAddAccModal(true)}
+                className="inline-flex items-center gap-2 rounded-lg bg-amber-500 hover:bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition">
+                <span>+</span> {t('accounts.addAccount')}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -1410,6 +1421,7 @@ export default function AccountsPage() {
               selected={accountFilter === a.id}
               onClick={() => setAccountFilter(accountFilter === a.id ? 'all' : a.id)}
               onEdit={() => setEditingAccount(a)}
+              canEdit={canEditAccount}
             />
           ))}
         </div>

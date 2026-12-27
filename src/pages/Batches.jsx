@@ -183,7 +183,9 @@ function SoldModal({ batch, onClose, onSaved }) {
 export default function Batches() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { organization, canEdit } = useAuth()
+  const { organization, can } = useAuth()
+  const canCreateBatch = can('batches.create')
+  const canEditBatch   = can('batches.edit')
   const { t, i18n } = useTranslation()
   const { currentStep, stepDone } = useOnboarding()
   const [batches, setBatches]       = useState([])
@@ -246,7 +248,7 @@ export default function Batches() {
           <h1 className="text-2xl font-bold text-gray-800">{t('batches.title')}</h1>
           <p className="text-sm text-gray-500 mt-0.5">Track all your grow-out cycles</p>
         </div>
-        {canEdit && (
+        {canCreateBatch && (
           <button
             data-tour="batch"
             onClick={() => setNewModal(true)}
@@ -379,7 +381,7 @@ export default function Batches() {
                     <td className="px-5 py-4 text-right">
                       <div className="inline-flex gap-2" onClick={e => e.stopPropagation()}>
                         {batch.status === 'active' ? (
-                          canEdit && (
+                          canEditBatch && (
                             <button
                               onClick={() => setSoldBatch(batch)}
                               className="rounded-lg border border-green-200 px-3 py-1.5 text-xs font-medium text-green-600 hover:bg-green-50 transition"
