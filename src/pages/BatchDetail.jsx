@@ -893,7 +893,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
     }
 
     const tier = feeConfigs.find(c =>
-      fcr >= Number(c.fcr_from) && (c.fcr_to == null || fcr < Number(c.fcr_to))
+      fcr >= Number(c.fcr_from) && (c.fcr_to == null || fcr <= Number(c.fcr_to))
     )
 
     if (!tier) {
@@ -902,7 +902,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
     }
 
     const totalFee = roundCurrency(Number(tier.rate_per_kg) * totalSaleKg)
-    const tierDesc = `${tier.description || ''} (FCR ${Number(tier.fcr_from).toFixed(1)}–${tier.fcr_to != null ? Number(tier.fcr_to).toFixed(1) : '+'})`
+    const tierDesc = `${tier.description || ''} (FCR ${Number(tier.fcr_from).toFixed(2)}–${tier.fcr_to != null ? Number(tier.fcr_to).toFixed(2) : '+'})`
 
     const { data: farmData } = await supabase
       .from('farms').select('owner_name').eq('id', farmId).eq('organization_id', organization?.id).single()
