@@ -12,6 +12,7 @@ import EditGrowingFeeModal from '../components/EditGrowingFeeModal'
 import { useAuth } from '../contexts/AuthContext'
 import { useOnboarding } from '../contexts/OnboardingContext'
 import { useActiveSaleCategories } from '../hooks/useSaleCategories'
+import { toDateStr } from '../utils/dateFormat'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function fmtDate(d) {
@@ -70,7 +71,7 @@ function StackedBar({ segments }) {
 function GiveAdvanceModal({ farm, batch, onClose, onSaved }) {
   const { t } = useTranslation()
   const { organization, user } = useAuth()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = toDateStr()
   const [form, setForm] = useState({
     account_id:       '',
     amount:           '',
@@ -379,7 +380,7 @@ export default function BatchDetail() {
   function closeSaleModal() {
     setSaleModal(false)
     setEditingSale(null)
-    setSaleForm({ vendor_id: vendors[0]?.id || '', category_id: saleCategories[0]?.id || '', chicken_count: '', kg_sold: '', price_per_kg: '', date: new Date().toISOString().slice(0, 10), notes: '' })
+    setSaleForm({ vendor_id: vendors[0]?.id || '', category_id: saleCategories[0]?.id || '', chicken_count: '', kg_sold: '', price_per_kg: '', date: toDateStr(), notes: '' })
   }
 
   function printSaleInvoice(sale) {
@@ -487,7 +488,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   const [editLotsLoading,  setEditLotsLoading]  = useState(false)
   const [mortalityModal,        setMortalityModal]        = useState(false)
   const [mortalityVal,          setMortalityVal]          = useState('')
-  const [mortalityDate,         setMortalityDate]         = useState(new Date().toISOString().slice(0, 10))
+  const [mortalityDate,         setMortalityDate]         = useState(toDateStr())
   const [mortalityHistoryOpen,  setMortalityHistoryOpen]  = useState(false)
   const [mortalityHistory,      setMortalityHistory]      = useState([])
   const [mortalityHistoryLoading, setMortalityHistoryLoading] = useState(false)
@@ -498,7 +499,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   const [editMortalityError,    setEditMortalityError]    = useState('')
   const [saleModal,      setSaleModal]      = useState(false)
   const [distModal,      setDistModal]      = useState(false)
-  const [saleForm,       setSaleForm]       = useState({ vendor_id: '', category_id: '', chicken_count: '', kg_sold: '', price_per_kg: '', final_amount: '', date: new Date().toISOString().slice(0, 10) })
+  const [saleForm,       setSaleForm]       = useState({ vendor_id: '', category_id: '', chicken_count: '', kg_sold: '', price_per_kg: '', final_amount: '', date: toDateStr() })
   const [confirmModal,   setConfirmModal]   = useState(null) // { label, newStatus }
   const [closeBatchLoading,setCloseBatchLoading]= useState(false)
   const [advanceModal,   setAdvanceModal]   = useState(false)
@@ -1029,7 +1030,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
     const userName = user?.user_metadata?.full_name || user?.email || 'Unknown'
     if (!isAlreadySold) {
       const { error } = await supabase.from('batches')
-        .update({ status: 'sold', sold_at: new Date().toISOString().slice(0, 10), updated_by_id: user?.id, updated_by_name: userName, updated_at: new Date().toISOString() })
+        .update({ status: 'sold', sold_at: toDateStr(), updated_by_id: user?.id, updated_by_name: userName, updated_at: new Date().toISOString() })
         .eq('id', batchId)
       if (error) {
         setActionError(error.message)
@@ -1113,7 +1114,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
   async function handleMarkStatus() {
     if (!confirmModal) return
     setSaving(true)
-    const today    = new Date().toISOString().slice(0, 10)
+    const today    = toDateStr()
     const userName = user?.user_metadata?.full_name || user?.email || 'Unknown'
     const update   = { status: confirmModal.newStatus, updated_by_id: user?.id, updated_by_name: userName, updated_at: new Date().toISOString() }
     if (confirmModal.newStatus === 'closed') update.closed_at = today
@@ -1630,7 +1631,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
               )}
               {canEdit && (
                 <button
-                  onClick={() => { setMortalityVal(''); setMortalityDate(new Date().toISOString().slice(0, 10)); setActionError(''); setMortalityModal(true) }}
+                  onClick={() => { setMortalityVal(''); setMortalityDate(toDateStr()); setActionError(''); setMortalityModal(true) }}
                   style={{ borderColor: '#fecaca', color: '#dc2626', backgroundColor: '#fef2f2' }}
                   className="rounded-lg border px-3 py-1.5 text-xs font-semibold hover:opacity-80 transition"
                 >
@@ -2089,7 +2090,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
           </h3>
           {canCreateSale && (
             <button
-              onClick={() => { setSaleForm({ vendor_id: vendors[0]?.id || '', category_id: saleCategories[0]?.id || '', kg_sold: '', price_per_kg: '', date: new Date().toISOString().slice(0, 10) }); setActionError(''); setSaleModal(true) }}
+              onClick={() => { setSaleForm({ vendor_id: vendors[0]?.id || '', category_id: saleCategories[0]?.id || '', kg_sold: '', price_per_kg: '', date: toDateStr() }); setActionError(''); setSaleModal(true) }}
               className="rounded-lg bg-amber-500 hover:bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition"
             >
               + {t('sales.recordSale')}

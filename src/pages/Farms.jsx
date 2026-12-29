@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
 import { useAuth } from '../contexts/AuthContext'
 import { useOnboarding } from '../contexts/OnboardingContext'
-import { formatDate } from '../utils/dateFormat'
+import { formatDate, toDateStr } from '../utils/dateFormat'
 import NewBatchModal from '../components/NewBatchModal'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -34,7 +34,7 @@ function harvestColor(days) {
 function GiveAdvanceModal({ farm, onClose, onSaved }) {
   const { organization } = useAuth()
   const { t, i18n } = useTranslation()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = toDateStr()
   const [form, setForm] = useState({
     batch_id:         '',
     account_id:       '',

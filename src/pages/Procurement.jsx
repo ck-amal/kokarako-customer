@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabaseClient'
 import { addToStock } from '../lib/stockHelpers'
 import { ledgerIn } from '../lib/stockLedger'
 import { formatCurrency, roundCurrency } from '../utils/format'
-import { formatDate } from '../utils/dateFormat'
+import { formatDate, toDateStr } from '../utils/dateFormat'
 import { useAuth } from '../contexts/AuthContext'
 import { useOnboarding } from '../contexts/OnboardingContext'
 import AuditInfo from '../components/AuditInfo'
@@ -54,8 +54,8 @@ function groupProcurements(rows) {
 function currentMonthRange() {
 
   const now   = new Date()
-  const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
-  const end   = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10)
+  const start = toDateStr(new Date(now.getFullYear(), now.getMonth(), 1))
+  const end   = toDateStr(new Date(now.getFullYear(), now.getMonth() + 1, 0))
   return { start, end }
 }
 
@@ -124,7 +124,7 @@ function ProcurementModal({ onClose, onSaved }) {
   const [lines, setLines] = useState([newLine()])
   const [header, setHeader] = useState({
     supplier_id:    '',
-    date:           new Date().toISOString().slice(0, 10),
+    date:           toDateStr(),
     invoice_number: '',
     notes:          '',
     discount:       '',
@@ -1113,8 +1113,8 @@ export default function Procurement() {
   const [deletingBusy,      setDeletingBusy]      = useState(false)
   const [deleteError,       setDeleteError]       = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
-  const [dateFrom,   setDateFrom]   = useState(() => { const d = new Date(); d.setDate(d.getDate() - 30); return d.toISOString().slice(0, 10) })
-  const [dateTo,     setDateTo]     = useState(new Date().toISOString().slice(0, 10))
+  const [dateFrom,   setDateFrom]   = useState(() => { const d = new Date(); d.setDate(d.getDate() - 30); return toDateStr(d) })
+  const [dateTo,     setDateTo]     = useState(toDateStr())
   const [page,       setPage]       = useState(1)
   const [attByRow,   setAttByRow]   = useState({})
   const [viewRowId,  setViewRowId]  = useState(() => location.state?.openProcurementId || null)

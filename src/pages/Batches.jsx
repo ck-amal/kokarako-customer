@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
-import { formatDate } from '../utils/dateFormat'
+import { formatDate, toDateStr } from '../utils/dateFormat'
 import { useAuth } from '../contexts/AuthContext'
 import { useOnboarding } from '../contexts/OnboardingContext'
 import NewBatchModal from '../components/NewBatchModal'
@@ -100,7 +100,7 @@ function SoldModal({ batch, onClose, onSaved }) {
       return
     }
     setSaving(true)
-    const today = new Date().toISOString().slice(0, 10)
+    const today = toDateStr()
     const { error } = await supabase
       .from('batches')
       .update({

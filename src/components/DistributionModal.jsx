@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
 import { ledgerOut, getProcurementLots, allocateFifoLots } from '../lib/stockLedger'
 import { roundCurrency, formatCurrency } from '../utils/format'
-import { formatDate } from '../utils/dateFormat'
+import { formatDate, toDateStr } from '../utils/dateFormat'
 import { useAuth } from '../contexts/AuthContext'
 
 function fmtDate(d, lang = 'en') { return formatDate(d, lang) }
@@ -90,7 +90,7 @@ export default function DistributionModal({ farmId, initialBatchId, onClose, onS
   const [batchId,        setBatchId]        = useState(initialBatchId || '')
   const [batchesLoading, setBatchesLoading] = useState(true)
   const [itemTypes,      setItemTypes]      = useState([])
-  const [date,           setDate]           = useState(new Date().toISOString().slice(0, 10))
+  const [date,           setDate]           = useState(toDateStr())
   const [lines,          setLines]          = useState([blankLine()])
   const [saving,         setSaving]         = useState(false)
   const [error,          setError]          = useState('')

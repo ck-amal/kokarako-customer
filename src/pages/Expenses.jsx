@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
 import { formatCurrency } from '../utils/format'
-import { formatDate } from '../utils/dateFormat'
+import { formatDate, toDateStr } from '../utils/dateFormat'
 import { useAuth } from '../contexts/AuthContext'
 import AuditInfo from '../components/AuditInfo'
 
@@ -21,8 +21,8 @@ const CATEGORY_STYLES = {
 
 function currentMonthRange() {
   const now   = new Date()
-  const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
-  const end   = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10)
+  const start = toDateStr(new Date(now.getFullYear(), now.getMonth(), 1))
+  const end   = toDateStr(new Date(now.getFullYear(), now.getMonth() + 1, 0))
   return { start, end }
 }
 
@@ -49,7 +49,7 @@ function ExpenseModal({ batches, expense, onClose, onSaved }) {
     category:             expense?.category || 'labour',
     amount:               expense?.amount ?? '',
     description:          expense?.description || '',
-    date:                 expense?.date || new Date().toISOString().slice(0, 10),
+    date:                 expense?.date || toDateStr(),
     expense_category_type: expense?.expense_category_type || 'operating',
     account_id:           '',
     supplier_id:          expense?.supplier_id || '',

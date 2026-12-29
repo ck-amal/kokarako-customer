@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
 import { ledgerIn, ledgerOut, getChickBalance, getProcurementLots } from '../lib/stockLedger'
 import { formatCurrency, roundCurrency } from '../utils/format'
-import { formatDate } from '../utils/dateFormat'
+import { formatDate, toDateStr } from '../utils/dateFormat'
 import { useAuth } from '../contexts/AuthContext'
 
 function fmtQty(n) { return Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }) }
@@ -28,7 +28,7 @@ export default function NewBatchModal({ farmId, farms = [], initialFarmId, onClo
   const [form, setForm] = useState({
     farm_id:    farmId ?? initialFarmId ?? farms[0]?.id ?? '',
     chick_count: '',
-    start_date:  new Date().toISOString().slice(0, 10),
+    start_date:  toDateStr(),
   })
 
   const [chickBalance,  setChickBalance]  = useState(null)

@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
 import { formatCurrency } from '../utils/format'
-import { formatDate } from '../utils/dateFormat'
+import { formatDate, toDateStr } from '../utils/dateFormat'
 import { useAuth } from '../contexts/AuthContext'
 import AttachmentUploader from '../components/AttachmentUploader'
 import AttachmentViewer from '../components/AttachmentViewer'
@@ -18,7 +18,7 @@ const METHODS = [
 const STATUS_STYLE  = { pending: 'bg-amber-100 text-amber-700', verified: 'bg-green-100 text-green-700', rejected: 'bg-red-100 text-red-700' }
 const STATUS_LABEL  = { pending: 'In hand', verified: 'Verified', rejected: 'Rejected' }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => toDateStr()
 
 // ─── Record collection modal ──────────────────────────────────────────────────
 function CollectionModal({ editItem, onClose, onSaved }) {

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
 import { getProcurementLots, allocateFifoLots, fifoAllocCostPerUnit } from '../lib/stockLedger'
 import { formatCurrency } from '../utils/format'
-import { formatDate } from '../utils/dateFormat'
+import { formatDate, toDateStr } from '../utils/dateFormat'
 import { useAuth } from '../contexts/AuthContext'
 import { useActiveSaleCategories } from '../hooks/useSaleCategories'
 
@@ -62,7 +62,7 @@ export function ChickenSaleModal({ batches, vendors, onClose, onSaved, sale = nu
     kg_sold:       isEdit ? String(sale.kg_sold ?? '')       : '',
     price_per_kg:  isEdit ? String(sale.price_per_kg ?? '')  : '',
     final_amount:  isEdit ? String(sale.final_amount ?? '')  : '',
-    date:          isEdit ? sale.date                        : new Date().toISOString().slice(0, 10),
+    date:          isEdit ? sale.date                        : toDateStr(),
     notes:         isEdit ? (sale.notes ?? '')               : '',
   })
 
@@ -334,7 +334,7 @@ export function GoodsSaleModal({ vendors, onClose, onSaved }) {
     item_id:       '',
     quantity:      '',
     selling_price: '',
-    date:          new Date().toISOString().slice(0, 10),
+    date:          toDateStr(),
     notes:         '',
     pay_now:       false,
     pay_amount:    '',

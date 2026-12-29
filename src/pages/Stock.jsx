@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
 import { getProcurementLots, allocateFifoLots, fifoAllocCostPerUnit } from '../lib/stockLedger'
-import { formatDate } from '../utils/dateFormat'
+import { formatDate, toDateStr } from '../utils/dateFormat'
 import { formatCurrency, roundCurrency } from '../utils/format'
 import { useAuth } from '../contexts/AuthContext'
 
@@ -231,7 +231,7 @@ function StockDrawer({ item, entries, procLots, lotsLoading, totalOut, refMeta, 
 // ─── Manual Stock Adjustment Modal ───────────────────────────────────────────
 
 function AdjustStockModal({ item, organization, user, onClose, onSaved }) {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = toDateStr()
   const [adjType,       setAdjType]       = useState('in')   // 'in' | 'out'
   const [quantity,      setQuantity]      = useState('')
   const [reason,        setReason]        = useState('')

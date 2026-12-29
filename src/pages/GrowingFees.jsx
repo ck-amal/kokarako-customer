@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
 import { formatCurrency, roundCurrency } from '../utils/format'
-import { formatDate } from '../utils/dateFormat'
+import { formatDate, toDateStr } from '../utils/dateFormat'
 import { useAuth } from '../contexts/AuthContext'
 import EditGrowingFeeModal from '../components/EditGrowingFeeModal'
 
@@ -12,8 +12,8 @@ import EditGrowingFeeModal from '../components/EditGrowingFeeModal'
 function currentMonthRange() {
   const now = new Date()
   return {
-    start: new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10),
-    end:   new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10),
+    start: toDateStr(new Date(now.getFullYear(), now.getMonth(), 1)),
+    end:   toDateStr(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
   }
 }
 
@@ -97,7 +97,7 @@ function StatusBadge({ status }) {
 function GiveAdvanceModal({ farms, onClose, onSaved }) {
   const { organization } = useAuth()
   const { t, i18n } = useTranslation()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = toDateStr()
   const [form, setForm] = useState({
     farm_id:          '',
     batch_id:         '',
@@ -316,7 +316,7 @@ function GiveAdvanceModal({ farms, onClose, onSaved }) {
 function RecordPaymentModal({ initialFarmId, farmGroups, onClose, onSaved }) {
   const { organization } = useAuth()
   const { t, i18n } = useTranslation()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = toDateStr()
 
   const [form, setForm] = useState({
     farm_id:          initialFarmId ?? '',

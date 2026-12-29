@@ -6,7 +6,7 @@ import { ledgerIn, ledgerOut } from '../lib/stockLedger'
 import NewBatchModal from '../components/NewBatchModal'
 import DistributionModal from '../components/DistributionModal'
 import { formatCurrency, roundCurrency } from '../utils/format'
-import { formatDate } from '../utils/dateFormat'
+import { formatDate, toDateStr } from '../utils/dateFormat'
 import StockReturnModal from '../components/StockReturnModal'
 import EditDistributionModal from '../components/EditDistributionModal'
 import AuditInfo from '../components/AuditInfo'
@@ -457,7 +457,7 @@ function SaleModal({ activeBatch, vendors, onClose, onSaved }) {
     chicken_count: '',
     kg_sold:       '',
     price_per_kg:  '',
-    date:          new Date().toISOString().slice(0, 10),
+    date:          toDateStr(),
   })
   const [saving,      setSaving]      = useState(false)
   const [error,       setError]       = useState('')
@@ -678,7 +678,7 @@ function FarmStockAdjustModal({ item, onClose, onSaved }) {
 
 function GiveAdvanceModal({ farm, batches, initialBatchId, onClose, onSaved }) {
   const { organization, user } = useAuth()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = toDateStr()
   const activeBatches = batches.filter(b => b.status === 'active')
 
   const [form, setForm] = useState({
@@ -881,7 +881,7 @@ const TAB_KEYS = ['overview', 'batches', 'distributions', 'sales', 'farmStock', 
 // ─── Add Visit Modal ──────────────────────────────────────────────────────────
 
 function AddVisitModal({ farmId, activeBatches, orgId, user, onClose, onSaved }) {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = toDateStr()
   const [visitDate,    setVisitDate]    = useState(today)
   const [notes,        setNotes]        = useState('')
   const [mortality,    setMortality]    = useState(() =>

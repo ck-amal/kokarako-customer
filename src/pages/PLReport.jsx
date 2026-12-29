@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { formatCurrency } from '../utils/format'
 import { useAuth } from '../contexts/AuthContext'
+import { toDateStr } from '../utils/dateFormat'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -16,16 +17,16 @@ function pct(part, whole) {
 
 function monthRange(offset = 0) {
   const now = new Date()
-  const start = new Date(now.getFullYear(), now.getMonth() + offset, 1).toISOString().slice(0, 10)
-  const end   = new Date(now.getFullYear(), now.getMonth() + offset + 1, 0).toISOString().slice(0, 10)
+  const start = toDateStr(new Date(now.getFullYear(), now.getMonth() + offset, 1))
+  const end   = toDateStr(new Date(now.getFullYear(), now.getMonth() + offset + 1, 0))
   return { start, end }
 }
 
 function quarterRange() {
   const now = new Date(); const q = Math.floor(now.getMonth() / 3)
   return {
-    start: new Date(now.getFullYear(), q * 3, 1).toISOString().slice(0, 10),
-    end:   new Date(now.getFullYear(), q * 3 + 3, 0).toISOString().slice(0, 10),
+    start: toDateStr(new Date(now.getFullYear(), q * 3, 1)),
+    end:   toDateStr(new Date(now.getFullYear(), q * 3 + 3, 0)),
   }
 }
 
@@ -148,7 +149,7 @@ export default function PLReport() {
   const [expanded,    setExpanded]    = useState({})
 
   useEffect(() => {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = toDateStr()
     Promise.all([
       supabase.from('farms').select('id, name').eq('organization_id', organization?.id).order('name'),
       supabase.from('batches').select('start_date').eq('organization_id', organization?.id).eq('status', 'active').order('start_date', { ascending: true }).limit(1),
@@ -338,7 +339,7 @@ export default function PLReport() {
   }
 
   async function applyActiveBatchesPreset() {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = toDateStr()
     const { data } = await supabase.from('batches').select('start_date').eq('organization_id', organization?.id).eq('status', 'active').order('start_date', { ascending: true }).limit(1)
     const start = data?.[0]?.start_date ?? monthRange(0).start
     setActivePreset('Active Batches')

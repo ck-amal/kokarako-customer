@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabaseClient'
 import { formatCurrency, roundCurrency } from '../utils/format'
 import { useAuth } from '../contexts/AuthContext'
 import SubscriptionBanner from '../components/SubscriptionBanner'
+import { toDateStr } from '../utils/dateFormat'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -25,22 +26,22 @@ function formatDate(d) {
 function currentMonthRange() {
   const now = new Date()
   return {
-    start: new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10),
-    end:   new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10),
+    start: toDateStr(new Date(now.getFullYear(), now.getMonth(), 1)),
+    end:   toDateStr(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
   }
 }
 
 function getRangeForPeriod(period) {
   const now = new Date()
-  const end = now.toISOString().slice(0, 10)
+  const end = toDateStr(now)
   let start
   if (period === 'week') {
     const d = new Date(now); d.setDate(d.getDate() - 6)
-    start = d.toISOString().slice(0, 10)
+    start = toDateStr(d)
   } else if (period === 'month') {
-    start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
+    start = toDateStr(new Date(now.getFullYear(), now.getMonth(), 1))
   } else {
-    start = new Date(now.getFullYear(), 0, 1).toISOString().slice(0, 10)
+    start = toDateStr(new Date(now.getFullYear(), 0, 1))
   }
   return { start, end }
 }

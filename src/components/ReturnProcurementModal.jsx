@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
 import { formatCurrency, roundCurrency } from '../utils/format'
-import { formatDate } from '../utils/dateFormat'
+import { formatDate, toDateStr } from '../utils/dateFormat'
 import { ledgerOut } from '../lib/stockLedger'
 import { useAuth } from '../contexts/AuthContext'
 
@@ -20,7 +20,7 @@ export default function ReturnProcurementModal({ group, onClose, onSaved }) {
   // Only show original purchase rows (not any existing return rows in the group)
   const purchasableItems = (group.items || []).filter(r => !r.is_return)
 
-  const [returnDate, setReturnDate]         = useState(new Date().toISOString().slice(0, 10))
+  const [returnDate, setReturnDate]         = useState(toDateStr())
   const [returnReason, setReturnReason]     = useState('')
   const [quantities, setQuantities]         = useState(() =>
     Object.fromEntries(purchasableItems.map(item => [item.id, '']))

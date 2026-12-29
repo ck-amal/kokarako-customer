@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabaseClient'
 import { formatCurrency } from '../utils/format'
 import { useAuth } from '../contexts/AuthContext'
 import AuditInfo from '../components/AuditInfo'
+import { toDateStr } from '../utils/dateFormat'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -16,16 +17,16 @@ function monthRange(offset = 0) {
   const now = new Date()
   const y = now.getFullYear()
   const m = now.getMonth() + offset
-  const start = new Date(y, m, 1).toISOString().slice(0, 10)
-  const end   = new Date(y, m + 1, 0).toISOString().slice(0, 10)
+  const start = toDateStr(new Date(y, m, 1))
+  const end   = toDateStr(new Date(y, m + 1, 0))
   return { start, end }
 }
 
 function quarterRange() {
   const now = new Date()
   const q = Math.floor(now.getMonth() / 3)
-  const start = new Date(now.getFullYear(), q * 3, 1).toISOString().slice(0, 10)
-  const end   = new Date(now.getFullYear(), q * 3 + 3, 0).toISOString().slice(0, 10)
+  const start = toDateStr(new Date(now.getFullYear(), q * 3, 1))
+  const end   = toDateStr(new Date(now.getFullYear(), q * 3 + 3, 0))
   return { start, end }
 }
 
@@ -239,7 +240,7 @@ function ManualEntryModal({ accounts, defaultAccountId, onClose, onSaved }) {
   const [txType, setTxType]       = useState('in')
   const [personId, setPersonId]   = useState('')
   const [amount, setAmount]       = useState('')
-  const [date, setDate]           = useState(new Date().toISOString().slice(0, 10))
+  const [date, setDate]           = useState(toDateStr())
   const [notes, setNotes]         = useState('')
   const [saving, setSaving]       = useState(false)
   const [error, setError]         = useState('')
@@ -652,7 +653,7 @@ function PersonPicker({ persons, value, onChange, loading }) {
 
 // ─── Bulk Statement Entry Modal ───────────────────────────────────────────────
 
-const TODAY = new Date().toISOString().slice(0, 10)
+const TODAY = toDateStr()
 let _rowId = 1
 function makeRow() { return { _id: _rowId++, type: 'cr', person: null, amount: '', date: TODAY, note: '' } }
 
@@ -966,7 +967,7 @@ function TransferModal({ accounts, onClose, onSaved }) {
     to_account_id:    accounts[1]?.id ?? accounts[0]?.id ?? '',
     amount:           '',
     note:             '',
-    transaction_date: new Date().toISOString().slice(0, 10),
+    transaction_date: toDateStr(),
   })
   const [saving, setSaving] = useState(false)
   const [error, setError]   = useState('')

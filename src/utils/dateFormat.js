@@ -34,6 +34,18 @@ export const formatDate = (date, language = 'en') => {
   return `${day} ${month} ${year}`;
 };
 
+// `date.toISOString().slice(0, 10)` serializes in UTC, which silently shifts
+// the calendar date for any viewer ahead of UTC (e.g. IST, UTC+5:30) — a date
+// built from local Y/M/D components (including `new Date()` for "today") can
+// come out a day early. This reads the local Y/M/D fields instead.
+export const toDateStr = (date = new Date()) => {
+  const d = date instanceof Date ? date : new Date(date);
+  const year = d.getFullYear();
+  const month = (d.getMonth() + 1).toString().padStart(2, '0');
+  const day = d.getDate().toString().padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
 export const formatDateShort = (date, language = 'en') => {
   if (!date) return '';
   const d = toLocalDate(date);

@@ -3,7 +3,7 @@ import { useParams, useNavigate, Navigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
 import { formatCurrency } from '../utils/format'
-import { formatDate } from '../utils/dateFormat'
+import { formatDate, toDateStr } from '../utils/dateFormat'
 import { useAuth } from '../contexts/AuthContext'
 import AuditInfo from '../components/AuditInfo'
 import ReturnProcurementModal from '../components/ReturnProcurementModal'
@@ -88,7 +88,7 @@ function RecordPaymentModal({ supplier, outstanding, onClose, onSaved }) {
     amount:           '',
     payment_method:   'Cash',
     reference_number: '',
-    payment_date:     new Date().toISOString().slice(0, 10),
+    payment_date:     toDateStr(),
     notes:            '',
     account_id:       '',
   })
@@ -775,7 +775,7 @@ export default function SupplierDetail() {
             <p className="text-xl font-extrabold text-gray-900">{supplier.name}</p>
             {supplier.business_name && <p className="text-sm text-gray-500">{supplier.business_name}</p>}
             <p className="text-base font-bold text-gray-700 mt-1">{activeTab} Report</p>
-            <p className="text-xs text-gray-400 mt-1">Generated {formatDate(new Date().toISOString().slice(0, 10), 'en')}</p>
+            <p className="text-xs text-gray-400 mt-1">Generated {formatDate(toDateStr(), 'en')}</p>
           </div>
         )}
         {activeTab === 'Purchases' && (

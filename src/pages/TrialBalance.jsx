@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo, useRef } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { useAuth } from '../contexts/AuthContext'
+import { toDateStr } from '../utils/dateFormat'
 
 function fmt(n) {
   if (n == null || n === 0) return ''
@@ -10,7 +11,7 @@ function fmt(n) {
 function fyRange() {
   const now = new Date()
   const yr  = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1
-  return { start: `${yr}-04-01`, end: now.toISOString().slice(0, 10), label: `FY : ${String(yr).slice(-2)}-${String(yr + 1).slice(-2)}` }
+  return { start: `${yr}-04-01`, end: toDateStr(now), label: `FY : ${String(yr).slice(-2)}-${String(yr + 1).slice(-2)}` }
 }
 
 // Supabase/PostgREST caps a single request at 1000 rows and truncates silently — no error,
@@ -44,7 +45,7 @@ export default function TrialBalance() {
   const { organization } = useAuth()
   const [loading,   setLoading]   = useState(false)
   const [fromDate,  setFromDate]  = useState(fyRange().start)
-  const [asOf,      setAsOf]      = useState(new Date().toISOString().slice(0, 10))
+  const [asOf,      setAsOf]      = useState(toDateStr())
   const [fyLabel,   setFyLabel]   = useState(fyRange().label)
 
   // Raw data

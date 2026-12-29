@@ -5,14 +5,15 @@ import { supabase } from '../lib/supabaseClient'
 import { formatCurrency } from '../utils/format'
 import { useAuth } from '../contexts/AuthContext'
 import { useOnboarding } from '../contexts/OnboardingContext'
+import { toDateStr } from '../utils/dateFormat'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function currentMonthRange() {
   const now = new Date()
   return {
-    start: new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10),
-    end:   new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10),
+    start: toDateStr(new Date(now.getFullYear(), now.getMonth(), 1)),
+    end:   toDateStr(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
   }
 }
 
@@ -224,7 +225,7 @@ function RecordPaymentModal({ suppliers, initialSupplierId, onClose, onSaved }) 
     amount:           '',
     payment_method:   'Cash',
     reference_number: '',
-    payment_date:     new Date().toISOString().slice(0, 10),
+    payment_date:     toDateStr(),
     notes:            '',
     account_id:       '',
   })

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
 import { useAuth } from '../contexts/AuthContext'
+import { toDateStr } from '../utils/dateFormat'
 
 const CATEGORIES = ['Vehicle', 'Equipment', 'Land', 'Building', 'Furniture', 'Other']
 
@@ -33,7 +34,7 @@ function AssetModal({ asset, onClose, onSaved }) {
   const [form, setForm] = useState({
     name:           asset?.name           ?? '',
     category:       asset?.category       ?? 'Vehicle',
-    purchase_date:  asset?.purchase_date  ?? new Date().toISOString().slice(0, 10),
+    purchase_date:  asset?.purchase_date  ?? toDateStr(),
     purchase_value: asset?.purchase_value ?? '',
     description:    asset?.description    ?? '',
   })

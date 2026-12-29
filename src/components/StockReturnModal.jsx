@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabaseClient'
 import { ledgerIn } from '../lib/stockLedger'
 import { formatCurrency, roundCurrency } from '../utils/format'
 import { useAuth } from '../contexts/AuthContext'
+import { toDateStr } from '../utils/dateFormat'
 
 function fmtDate(d) {
   return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -20,7 +21,7 @@ export default function StockReturnModal({ distribution, onClose, onSaved }) {
   const [handlingCharges, setHandlingCharges] = useState('')
   const [form, setForm] = useState({
     return_to_stock: true,
-    date:            new Date().toISOString().slice(0, 10),
+    date:            toDateStr(),
     reason:          '',
     notes:           '',
   })

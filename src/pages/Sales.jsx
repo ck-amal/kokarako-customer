@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
 import { formatCurrency } from '../utils/format'
-import { formatDate } from '../utils/dateFormat'
+import { formatDate, toDateStr } from '../utils/dateFormat'
 import { useAuth } from '../contexts/AuthContext'
 import { useOnboarding } from '../contexts/OnboardingContext'
 import AuditInfo from '../components/AuditInfo'
@@ -31,14 +31,14 @@ function weekRange() {
   const monday = startOfWeek(new Date())
   const sunday = new Date(monday)
   sunday.setDate(monday.getDate() + 6)
-  return { start: monday.toISOString().slice(0, 10), end: sunday.toISOString().slice(0, 10) }
+  return { start: toDateStr(monday), end: toDateStr(sunday) }
 }
 
 function monthRange() {
   const now = new Date()
   const start = new Date(now.getFullYear(), now.getMonth(), 1)
   const end = new Date(now.getFullYear(), now.getMonth() + 1, 0)
-  return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) }
+  return { start: toDateStr(start), end: toDateStr(end) }
 }
 
 function yearRange() {
@@ -282,7 +282,7 @@ export default function Sales() {
         <div className="hidden print:block px-6 py-4 border-b border-gray-200">
           <p className="text-xl font-extrabold text-gray-900">{organization?.name || 'Organization'}</p>
           <p className="text-base font-bold text-gray-700 mt-1">Sales Report — {periodLabel}</p>
-          <p className="text-xs text-gray-400 mt-1">Generated {formatDate(new Date().toISOString().slice(0, 10), i18n.language)}</p>
+          <p className="text-xs text-gray-400 mt-1">Generated {formatDate(toDateStr(), i18n.language)}</p>
         </div>
 
         {loading ? (
