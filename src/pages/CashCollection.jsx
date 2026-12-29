@@ -229,10 +229,12 @@ function VerifyModal({ item, accounts, onClose, onDone }) {
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 px-4">
-      <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-6">
-        <h2 className="text-lg font-semibold text-gray-800">Verify {formatCurrency(item.amount_paid)}</h2>
-        <p className="text-sm text-gray-500 mt-0.5 mb-4">Post to which account?</p>
-        <div className="space-y-2">
+      <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl flex flex-col max-h-[85vh]">
+        <div className="p-6 pb-0 shrink-0">
+          <h2 className="text-lg font-semibold text-gray-800">Verify {formatCurrency(item.amount_paid)}</h2>
+          <p className="text-sm text-gray-500 mt-0.5 mb-4">Post to which account?</p>
+        </div>
+        <div className="px-6 overflow-y-auto flex-1 space-y-2 min-h-0">
           {accounts.map(a => (
             <button key={a.id} type="button" onClick={() => setAccountId(a.id)}
               className={`w-full flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition ${
@@ -243,14 +245,16 @@ function VerifyModal({ item, accounts, onClose, onDone }) {
             </button>
           ))}
         </div>
-        {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mt-3">{error}</p>}
-        <div className="flex gap-3 pt-4">
-          <button type="button" onClick={onClose}
-            className="flex-1 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition">Cancel</button>
-          <button type="button" onClick={verify} disabled={busy}
-            className="flex-1 rounded-lg bg-green-600 hover:bg-green-700 disabled:opacity-60 px-4 py-2 text-sm font-semibold text-white transition">
-            {busy ? 'Verifying…' : 'Verify & post'}
-          </button>
+        <div className="p-6 pt-4 shrink-0">
+          {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3">{error}</p>}
+          <div className="flex gap-3">
+            <button type="button" onClick={onClose}
+              className="flex-1 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition">Cancel</button>
+            <button type="button" onClick={verify} disabled={busy}
+              className="flex-1 rounded-lg bg-green-600 hover:bg-green-700 disabled:opacity-60 px-4 py-2 text-sm font-semibold text-white transition">
+              {busy ? 'Verifying…' : 'Verify & post'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
