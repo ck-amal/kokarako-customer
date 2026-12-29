@@ -148,57 +148,67 @@ export default function EditDistributionModal({ distribution, onClose, onSaved }
       }
     }
 
-    // 6. Save each return edit
-    for (const r of returns) {
-      const newRetQty  = parseFloat(r.qty)
-      const newHandling = parseFloat(r.handling) || 0
-      if (!newRetQty || newRetQty <= 0) continue
+    // 6. Save each return edit. distributions.returned_quantity must hold the SUM across every
+    // return on this distribution, not just the one edited last — accumulate it across the loop
+    // and write it once, after, instead of overwriting it per-iteration with a single return's qty.
+    if (returns.length > 0) {
+      let totalReturned = 0
 
-      const oldRetQty     = Number(r.fer.quantity)
-      const retQtyDiff    = newRetQty - oldRetQty
-      const ferCpu        = Number(r.fer.cost_per_unit || costPerUnit || 0)
-      const newNetCredit  = roundCurrency(newRetQty * ferCpu - newHandling)
+      for (const r of returns) {
+        const newRetQty  = parseFloat(r.qty)
+        const newHandling = parseFloat(r.handling) || 0
+        if (!newRetQty || newRetQty <= 0) {
+          totalReturned += Number(r.fer.quantity) || 0
+          continue
+        }
+        totalReturned += newRetQty
 
-      // Update farm_expense_returns
-      await supabase.from('farm_expense_returns').update({
-        quantity:         newRetQty,
-        handling_charges: newHandling,
-        total_cost:       newNetCredit,
-      }).eq('id', r.fer.id).eq('organization_id', orgId)
+        const oldRetQty     = Number(r.fer.quantity)
+        const retQtyDiff    = newRetQty - oldRetQty
+        const ferCpu        = Number(r.fer.cost_per_unit || costPerUnit || 0)
+        const newNetCredit  = roundCurrency(newRetQty * ferCpu - newHandling)
 
-      // Update stock_returns if linked
-      if (r.sr) {
-        await supabase.from('stock_returns').update({
+        // Update farm_expense_returns
+        await supabase.from('farm_expense_returns').update({
           quantity:         newRetQty,
           handling_charges: newHandling,
-        }).eq('id', r.sr.id)
-      }
+          total_cost:       newNetCredit,
+        }).eq('id', r.fer.id).eq('organization_id', orgId)
 
-      // Update distributions.returned_quantity
-      await supabase.from('distributions').update({
-        returned_quantity: newRetQty,
-      }).eq('id', distribution.id).eq('organization_id', orgId)
-
-      // Adjust stock if return_to_stock — retQtyDiff > 0 means more returned (add to stock)
-      if (retQtyDiff !== 0 && r.sr?.return_to_stock) {
-        const { data: stockRow2 } = await supabase.from('stock')
-          .select('id, quantity')
-          .ilike('item_name', distribution.item_name)
-          .eq('organization_id', orgId)
-          .maybeSingle()
-        if (stockRow2) {
-          await supabase.from('stock').update({
-            quantity: Math.max(0, Number(stockRow2.quantity) + retQtyDiff),
-          }).eq('id', stockRow2.id)
-        }
-        // Update stock_ledger for the return entry
+        // Update stock_returns if linked
         if (r.sr) {
-          await supabase.from('stock_ledger').update({ quantity: newRetQty })
-            .eq('reference_type', 'stock_return')
-            .eq('reference_id', r.sr.id)
+          await supabase.from('stock_returns').update({
+            quantity:         newRetQty,
+            handling_charges: newHandling,
+          }).eq('id', r.sr.id)
+        }
+
+        // Adjust stock if return_to_stock — retQtyDiff > 0 means more returned (add to stock)
+        if (retQtyDiff !== 0 && r.sr?.return_to_stock) {
+          const { data: stockRow2 } = await supabase.from('stock')
+            .select('id, quantity')
+            .ilike('item_name', distribution.item_name)
             .eq('organization_id', orgId)
+            .maybeSingle()
+          if (stockRow2) {
+            await supabase.from('stock').update({
+              quantity: Math.max(0, Number(stockRow2.quantity) + retQtyDiff),
+            }).eq('id', stockRow2.id)
+          }
+          // Update stock_ledger for the return entry
+          if (r.sr) {
+            await supabase.from('stock_ledger').update({ quantity: newRetQty })
+              .eq('reference_type', 'stock_return')
+              .eq('reference_id', r.sr.id)
+              .eq('organization_id', orgId)
+          }
         }
       }
+
+      // Update distributions.returned_quantity once, with the total across all returns
+      await supabase.from('distributions').update({
+        returned_quantity: totalReturned,
+      }).eq('id', distribution.id).eq('organization_id', orgId)
     }
 
     setSaving(false)
