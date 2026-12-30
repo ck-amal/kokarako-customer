@@ -179,13 +179,20 @@ export async function getProcurementLots({ itemId, itemName, itemTypeName, organ
     supabase.from('procurement').select('original_procurement_id, quantity').in('original_procurement_id', procIds).eq('is_return', true),
   ])
 
+  // Per-distribution net is summed WITHOUT clamping here — a single over-returned
+  // distribution (returned_quantity > quantity, a data anomaly) must be allowed to
+  // contribute negatively so it nets out against this lot's other, healthy
+  // distributions. Clamping per-distribution instead of per-lot silently drops the
+  // excess, making the lot (and the whole breakdown) under-report remaining stock
+  // by exactly that anomaly's amount.
   const consumedMap = {}
   for (const r of (distRows || [])) {
-    const net = Math.max(0, Number(r.quantity) - Number(r.returned_quantity || 0))
+    const net = Number(r.quantity) - Number(r.returned_quantity || 0)
     consumedMap[r.procurement_id] = (consumedMap[r.procurement_id] || 0) + net
   }
   for (const r of (batchRows || [])) consumedMap[r.procurement_id] = (consumedMap[r.procurement_id] || 0) + Number(r.quantity)
   for (const r of (returnRows || [])) consumedMap[r.original_procurement_id] = (consumedMap[r.original_procurement_id] || 0) + Number(r.quantity)
+  for (const key of Object.keys(consumedMap)) consumedMap[key] = Math.max(0, consumedMap[key])
 
   // Build lots (procs already sorted date ascending = FIFO order)
   const rawLots = procs.map(p => {
