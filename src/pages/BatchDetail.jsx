@@ -249,6 +249,7 @@ export default function BatchDetail() {
   const canEditDistribution   = can('distributions.edit')
   const canDeleteDistribution = can('distributions.delete')
   const canCreateReturn       = can('returns.create')
+  const canDeleteReturn       = can('returns.delete')
   const canCreateSale  = can('sales.create')
   const canEditSale    = can('sales.edit')
   const canDeleteSale  = can('sales.delete')
@@ -325,6 +326,56 @@ export default function BatchDetail() {
     }
 
     const { error } = await supabase.from('distributions').delete().eq('id', d.id).eq('organization_id', orgId)
+    if (error) { window.alert(error.message); return }
+    refresh()
+  }
+
+  async function deleteReturn(fer, d) {
+    const orgId = organization?.id
+    if (!fer.stock_return_id) { window.alert('This return has no linked record and cannot be deleted.'); return }
+    if (!window.confirm(`Delete this return of ${Number(fer.quantity).toLocaleString('en-IN')} ${fer.unit} of ${d.item_name}?\n\nThe quantity will be added back to the farm's stock. This cannot be undone.`)) return
+
+    const { data: sr } = await supabase
+      .from('stock_returns')
+      .select('id, quantity, return_to_stock, item_name, unit, farm_id')
+      .eq('id', fer.stock_return_id)
+      .eq('organization_id', orgId)
+      .maybeSingle()
+    if (!sr) { window.alert('Return record not found — it may have already been deleted.'); return }
+
+    // Reverse the warehouse stock + its ledger entry (only if this return had gone back to stock)
+    if (sr.return_to_stock) {
+      await supabase.from('stock_ledger')
+        .delete().eq('reference_type', 'stock_return').eq('reference_id', sr.id).eq('organization_id', orgId)
+      const { data: stockRow } = await supabase.from('stock')
+        .select('id, quantity').ilike('item_name', sr.item_name).eq('organization_id', orgId).maybeSingle()
+      if (stockRow) {
+        await supabase.from('stock')
+          .update({ quantity: Math.max(0, Number(stockRow.quantity) - Number(sr.quantity)) })
+          .eq('id', stockRow.id).eq('organization_id', orgId)
+      }
+    }
+
+    // Restore the returned quantity back to the farm's stock (a return always leaves the farm, regardless of return_to_stock)
+    const { data: fsRow } = await supabase.from('farm_stock')
+      .select('id, quantity_on_hand').eq('organization_id', orgId).eq('farm_id', sr.farm_id).ilike('item_name', sr.item_name).maybeSingle()
+    if (fsRow) {
+      await supabase.from('farm_stock')
+        .update({ quantity_on_hand: Number(fsRow.quantity_on_hand) + Number(sr.quantity) })
+        .eq('id', fsRow.id).eq('organization_id', orgId)
+    } else {
+      await supabase.from('farm_stock').insert({
+        organization_id: orgId, farm_id: sr.farm_id, item_name: sr.item_name, unit: sr.unit, quantity_on_hand: Number(sr.quantity),
+      })
+    }
+
+    // Reduce the parent distribution's returned_quantity by this return's amount
+    await supabase.from('distributions')
+      .update({ returned_quantity: Math.max(0, Number(d.returned_quantity || 0) - Number(sr.quantity)) })
+      .eq('id', d.id).eq('organization_id', orgId)
+
+    await supabase.from('farm_expense_returns').delete().eq('stock_return_id', sr.id).eq('organization_id', orgId)
+    const { error } = await supabase.from('stock_returns').delete().eq('id', sr.id).eq('organization_id', orgId)
     if (error) { window.alert(error.message); return }
     refresh()
   }
@@ -569,7 +620,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
     // Fetch farm_expense_returns for net cost display
     const { data: ferData } = await supabase
       .from('farm_expense_returns')
-      .select('id, distribution_id, item_type, total_cost, cost_per_unit, handling_charges, quantity, unit, date')
+      .select('id, distribution_id, item_type, total_cost, cost_per_unit, handling_charges, quantity, unit, date, stock_return_id')
       .eq('batch_id', batchId)
       .eq('organization_id', organization?.id)
     setExpenseReturns(ferData || [])
@@ -615,7 +666,7 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
     // Refresh expense returns too
     const { data: ferData } = await supabase
       .from('farm_expense_returns')
-      .select('id, distribution_id, item_type, total_cost, cost_per_unit, handling_charges, quantity, unit, date')
+      .select('id, distribution_id, item_type, total_cost, cost_per_unit, handling_charges, quantity, unit, date, stock_return_id')
       .eq('batch_id', batchId)
       .eq('organization_id', organization?.id)
     setExpenseReturns(ferData || [])
@@ -2070,7 +2121,16 @@ ${sale.notes ? `<div class="notes"><strong>Notes</strong>${sale.notes}</div>` : 
                         )}
                         <td className="px-5 py-2"></td>
                         <td className="px-4 py-2"></td>
-                        <td className="px-5 py-2"></td>
+                        <td className="px-5 py-2 text-right">
+                          {canDeleteReturn && (
+                            <button
+                              onClick={() => deleteReturn(r, d)}
+                              className="rounded px-2 py-1 text-xs font-medium bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition"
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </Fragment>
