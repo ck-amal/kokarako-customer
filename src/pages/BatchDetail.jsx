@@ -294,10 +294,12 @@ export default function BatchDetail() {
       .reduce((s, r) => s + Number(r.quantity || 0), 0)
     const netRestore = Number(d.quantity) - returnedToStockQty
 
-    // Delete ledger entries for each return
+    // Delete ledger entries for each return, and any waste write-off expense it generated
     for (const sr of returns) {
       await supabase.from('stock_ledger')
         .delete().eq('reference_type', 'stock_return').eq('reference_id', sr.id).eq('organization_id', orgId)
+      await supabase.from('expenses')
+        .delete().eq('stock_return_id', sr.id).eq('organization_id', orgId)
     }
 
     // Delete farm_expense_returns, stock_returns, and the distribution's ledger entry
@@ -375,6 +377,8 @@ export default function BatchDetail() {
       .eq('id', d.id).eq('organization_id', orgId)
 
     await supabase.from('farm_expense_returns').delete().eq('stock_return_id', sr.id).eq('organization_id', orgId)
+    // Remove any waste write-off expense this return generated (only applies when return_to_stock was false)
+    await supabase.from('expenses').delete().eq('stock_return_id', sr.id).eq('organization_id', orgId)
     const { error } = await supabase.from('stock_returns').delete().eq('id', sr.id).eq('organization_id', orgId)
     if (error) { window.alert(error.message); return }
     refresh()

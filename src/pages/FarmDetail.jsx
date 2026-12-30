@@ -1218,6 +1218,8 @@ export default function FarmDetail() {
     for (const sr of returns) {
       await supabase.from('stock_ledger')
         .delete().eq('reference_type', 'stock_return').eq('reference_id', sr.id).eq('organization_id', orgId)
+      await supabase.from('expenses')
+        .delete().eq('stock_return_id', sr.id).eq('organization_id', orgId)
     }
 
     await supabase.from('farm_expense_returns').delete().eq('distribution_id', d.id).eq('organization_id', orgId)

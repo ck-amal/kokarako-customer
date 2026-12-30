@@ -160,6 +160,7 @@ export default function StockReturnModal({ distribution, onClose, onSaved }) {
         await supabase.from('expenses').insert({
           organization_id:       organization?.id,
           batch_id:              distribution.batch_id || null,
+          stock_return_id:       srRow.id,
           category:              'damage',
           amount:                netCredit,
           description:           `${form.reason.trim() || 'Waste write-off'} — ${returnQty % 1 === 0 ? returnQty : returnQty.toFixed(3)} ${distribution.unit} of ${distribution.item_name} @ ${formatCurrency(costPerUnit)}/unit`,
