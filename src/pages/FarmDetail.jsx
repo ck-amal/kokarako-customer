@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState, useRef, Fragment } from 'react'
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
@@ -1055,6 +1055,7 @@ export default function FarmDetail() {
   const canEditDistribution   = can('distributions.edit')
   const canDeleteDistribution = can('distributions.delete')
   const canCreateReturn       = can('returns.create')
+  const canDeleteReturn       = can('returns.delete')
   const canCreateSale  = can('sales.create')
   const canCreateGrowingFee = can('growing_fees.create')
   const canDeleteGrowingFee = can('growing_fees.delete')
@@ -1136,7 +1137,7 @@ export default function FarmDetail() {
         ? supabase.from('batch_chick_purchases').select('id, batch_id, quantity, price_per_chick, ancillary_per_chick, total_cost, procurement_id, procurement:procurement_id(id, invoice_number, date, item_name)').in('batch_id', batchIds).eq('organization_id', organization?.id).order('created_at')
         : Promise.resolve({ data: [] }),
       supabase.from('farm_expenses').select('*').eq('farm_id', id).eq('organization_id', organization?.id),
-      supabase.from('farm_expense_returns').select('distribution_id, item_type, total_cost').eq('farm_id', id).eq('organization_id', organization?.id),
+      supabase.from('farm_expense_returns').select('id, distribution_id, item_type, total_cost, cost_per_unit, handling_charges, quantity, unit, date, stock_return_id').eq('farm_id', id).eq('organization_id', organization?.id),
       supabase.from('farm_stock').select('*').eq('farm_id', id).eq('organization_id', organization?.id).order('item_name'),
       batchIds.length
         ? supabase.from('sales').select('id, date, kg_sold, price_per_kg, total_amount, batch_id, contacts(name), sale_categories(name), created_by_name, created_at').in('batch_id', batchIds).eq('organization_id', organization?.id).order('date', { ascending: true })
@@ -1245,6 +1246,58 @@ export default function FarmDetail() {
     }
 
     const { error } = await supabase.from('distributions').delete().eq('id', d.id).eq('organization_id', orgId)
+    if (error) { window.alert(error.message); return }
+    refresh()
+  }
+
+  async function deleteReturn(fer, d) {
+    const orgId = organization?.id
+    if (!fer.stock_return_id) { window.alert('This return has no linked record and cannot be deleted.'); return }
+    if (!window.confirm(`Delete this return of ${Number(fer.quantity).toLocaleString('en-IN')} ${fer.unit} of ${d.item_name}?\n\nThe quantity will be added back to the farm's stock. This cannot be undone.`)) return
+
+    const { data: sr } = await supabase
+      .from('stock_returns')
+      .select('id, quantity, return_to_stock, item_name, unit, farm_id')
+      .eq('id', fer.stock_return_id)
+      .eq('organization_id', orgId)
+      .maybeSingle()
+    if (!sr) { window.alert('Return record not found — it may have already been deleted.'); return }
+
+    // Reverse the warehouse stock + its ledger entry (only if this return had gone back to stock)
+    if (sr.return_to_stock) {
+      await supabase.from('stock_ledger')
+        .delete().eq('reference_type', 'stock_return').eq('reference_id', sr.id).eq('organization_id', orgId)
+      const { data: stockRow } = await supabase.from('stock')
+        .select('id, quantity').ilike('item_name', sr.item_name).eq('organization_id', orgId).maybeSingle()
+      if (stockRow) {
+        await supabase.from('stock')
+          .update({ quantity: Math.max(0, Number(stockRow.quantity) - Number(sr.quantity)) })
+          .eq('id', stockRow.id).eq('organization_id', orgId)
+      }
+    }
+
+    // Restore the returned quantity back to the farm's stock (a return always leaves the farm, regardless of return_to_stock)
+    const { data: fsRow } = await supabase.from('farm_stock')
+      .select('id, quantity_on_hand').eq('organization_id', orgId).eq('farm_id', sr.farm_id).ilike('item_name', sr.item_name).maybeSingle()
+    if (fsRow) {
+      await supabase.from('farm_stock')
+        .update({ quantity_on_hand: Number(fsRow.quantity_on_hand) + Number(sr.quantity) })
+        .eq('id', fsRow.id).eq('organization_id', orgId)
+    } else {
+      await supabase.from('farm_stock').insert({
+        organization_id: orgId, farm_id: sr.farm_id, item_name: sr.item_name, unit: sr.unit, quantity_on_hand: Number(sr.quantity),
+      })
+    }
+
+    // Reduce the parent distribution's returned_quantity by this return's amount
+    await supabase.from('distributions')
+      .update({ returned_quantity: Math.max(0, Number(d.returned_quantity || 0) - Number(sr.quantity)) })
+      .eq('id', d.id).eq('organization_id', orgId)
+
+    await supabase.from('farm_expense_returns').delete().eq('stock_return_id', sr.id).eq('organization_id', orgId)
+    // Remove any waste write-off expense this return generated (only applies when return_to_stock was false)
+    await supabase.from('expenses').delete().eq('stock_return_id', sr.id).eq('organization_id', orgId)
+    const { error } = await supabase.from('stock_returns').delete().eq('id', sr.id).eq('organization_id', orgId)
     if (error) { window.alert(error.message); return }
     refresh()
   }
@@ -1408,6 +1461,18 @@ export default function FarmDetail() {
   const netDistCostMap = {}
   for (const distId of new Set([...Object.keys(distCostMap), ...Object.keys(returnCostMap)])) {
     netDistCostMap[distId] = roundCurrency((distCostMap[distId] || 0) - (returnCostMap[distId] || 0))
+  }
+
+  // Individual return events keyed by distribution_id, so each return can be shown
+  // as its own line (with its own date/amount) under the distribution it belongs to
+  const returnsByDist = {}
+  for (const fer of farmExpenseReturns) {
+    if (!fer.distribution_id) continue
+    if (!returnsByDist[fer.distribution_id]) returnsByDist[fer.distribution_id] = []
+    returnsByDist[fer.distribution_id].push(fer)
+  }
+  for (const list of Object.values(returnsByDist)) {
+    list.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0)
   }
 
   const distTypeFilters = ['all', ...Array.from(new Set(distributions.map(d => d.type).filter(Boolean))).sort()]
@@ -2114,8 +2179,10 @@ export default function FarmDetail() {
                     const returnCredit= returnCostMap[d.id] || 0
                     const netCost     = roundCurrency(grossCost - returnCredit)
                     const canReturn   = netQty > 0
+                    const distReturns = returnsByDist[d.id] || []
                     return (
-                      <tr key={d.id} className="hover:bg-gray-50 transition">
+                    <Fragment key={d.id}>
+                      <tr className="hover:bg-gray-50 transition">
                         <td className="px-5 py-3 text-gray-600">{fmtDate(d.date)}</td>
                         <td className="px-5 py-3 text-xs text-gray-500">
                           {d.batches?.start_date ? `Batch ${fmtDate(d.batches.start_date)}` : '—'}
@@ -2186,6 +2253,34 @@ export default function FarmDetail() {
                           </div>
                         </td>
                       </tr>
+                      {distReturns.map(r => (
+                        <tr key={`ret-${r.id}`} style={{ backgroundColor: 'rgba(249,115,22,0.05)' }}>
+                          <td className="px-5 py-2 pl-9 text-xs" style={{ color: '#ea580c' }}>↳ {fmtDate(r.date)}</td>
+                          <td className="px-5 py-2"></td>
+                          <td className="px-5 py-2"></td>
+                          <td className="px-5 py-2 text-xs italic text-gray-500">Return of {d.item_name}</td>
+                          <td className="px-5 py-2 text-right" style={{ color: '#d1d5db' }}>—</td>
+                          <td className="px-5 py-2 text-right text-xs font-medium text-orange-600">
+                            − {Number(r.quantity).toLocaleString('en-IN')} {r.unit}
+                          </td>
+                          <td className="px-5 py-2 text-right text-xs font-medium text-orange-600">
+                            {Number(r.total_cost) > 0 ? `− ${formatCurrency(Number(r.total_cost))}` : '—'}
+                          </td>
+                          <td className="px-5 py-2"></td>
+                          <td className="px-4 py-2"></td>
+                          <td className="px-5 py-2 text-right">
+                            {canDeleteReturn && (
+                              <button
+                                onClick={() => deleteReturn(r, d)}
+                                className="rounded px-2 py-1 text-xs font-medium bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition"
+                              >
+                                Delete
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </Fragment>
                     )
                   })}
                 </tbody>
