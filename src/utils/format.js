@@ -41,3 +41,15 @@ export function formatFCR(value) {
   if (value === null || value === undefined || isNaN(Number(value))) return '—'
   return Number(value).toFixed(2)
 }
+
+/**
+ * Round a quantity to 4 decimal places (matches stock_ledger's numeric precision).
+ * Plain JS subtraction/summation of decimal quantities (e.g. 3.90 - 3.80) produces
+ * IEEE754 noise like 3.8000000000000003 — left unrounded, that noise then fails a
+ * "typed value >= remaining/consumed" comparison even when the typed value is the
+ * exact correct minimum/maximum, silently blocking valid input in distribution,
+ * return and procurement-edit forms.
+ */
+export function roundQty(value) {
+  return Math.round((Number(value) + Number.EPSILON) * 10000) / 10000
+}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { ledgerIn } from '../lib/stockLedger'
-import { formatCurrency, roundCurrency } from '../utils/format'
+import { formatCurrency, roundCurrency, roundQty } from '../utils/format'
 import { useAuth } from '../contexts/AuthContext'
 import { toDateStr } from '../utils/dateFormat'
 
@@ -66,17 +66,17 @@ export default function StockReturnModal({ distribution, onClose, onSaved }) {
   const hasSubUnit  = factor > 0 && subLabel !== ''
   const canonLabel  = distribution.unit
 
-  const returnQty = hasSubUnit
+  const returnQty = roundQty(hasSubUnit
     ? (parseFloat(canonCount) || 0) + (parseFloat(subCount) || 0) / factor
-    : (parseFloat(canonCount) || 0)
+    : (parseFloat(canonCount) || 0))
 
-  const maxReturnable       = Math.max(0, Number(distribution.quantity) - alreadyReturned)
+  const maxReturnable       = Math.max(0, roundQty(Number(distribution.quantity) - alreadyReturned))
   const costPerUnit         = farmExpense ? Number(farmExpense.cost_per_unit || 0) + Number(farmExpense.extra_cost_per_unit || 0) : 0
   const returnValue         = roundCurrency(returnQty * costPerUnit)
   const handlingPerUnit     = roundCurrency(parseFloat(handlingCharges) || 0)
   const handlingChargesTotal = roundCurrency(handlingPerUnit * returnQty)
   const netCredit           = roundCurrency(Math.max(0, returnValue - handlingChargesTotal))
-  const netAfterReturn      = roundCurrency(Math.max(0, maxReturnable - returnQty))
+  const netAfterReturn      = roundQty(Math.max(0, maxReturnable - returnQty))
 
   async function handleSubmit(e) {
     e.preventDefault()

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabaseClient'
 import { addToStock } from '../lib/stockHelpers'
 import { ledgerIn } from '../lib/stockLedger'
-import { formatCurrency, roundCurrency } from '../utils/format'
+import { formatCurrency, roundCurrency, roundQty } from '../utils/format'
 import { formatDate, toDateStr } from '../utils/dateFormat'
 import { useAuth } from '../contexts/AuthContext'
 import { useOnboarding } from '../contexts/OnboardingContext'
@@ -847,7 +847,7 @@ function EditProcurementModal({ proc, onClose, onSaved }) {
       setSuppliers(suppData || [])
       const distConsumed  = (distRows  || []).reduce((s, r) => s + Math.max(0, Number(r.quantity) - Number(r.returned_quantity || 0)), 0)
       const batchConsumed = (batchRows || []).reduce((s, r) => s + Number(r.quantity), 0)
-      setConsumed(distConsumed + batchConsumed)
+      setConsumed(roundQty(distConsumed + batchConsumed))
 
       // Derive catalog default for fixed_per_unit rules
       if (typeRule?.extra_expense_type === 'fixed_per_unit' && typeRule?.extra_expense_value > 0) {

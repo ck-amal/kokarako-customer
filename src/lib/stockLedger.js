@@ -1,5 +1,5 @@
 import { supabase } from './supabaseClient'
-import { roundCurrency } from '../utils/format'
+import { roundCurrency, roundQty } from '../utils/format'
 
 /**
  * Record a stock-IN movement (procurement received).
@@ -192,7 +192,7 @@ export async function getProcurementLots({ itemId, itemName, itemTypeName, organ
   }
   for (const r of (batchRows || [])) consumedMap[r.procurement_id] = (consumedMap[r.procurement_id] || 0) + Number(r.quantity)
   for (const r of (returnRows || [])) consumedMap[r.original_procurement_id] = (consumedMap[r.original_procurement_id] || 0) + Number(r.quantity)
-  for (const key of Object.keys(consumedMap)) consumedMap[key] = Math.max(0, consumedMap[key])
+  for (const key of Object.keys(consumedMap)) consumedMap[key] = Math.max(0, roundQty(consumedMap[key]))
 
   // Build lots (procs already sorted date ascending = FIFO order)
   const rawLots = procs.map(p => {
@@ -209,7 +209,7 @@ export async function getProcurementLots({ itemId, itemName, itemTypeName, organ
       costPerUnit:         Number(p.cost_per_unit || 0),
       extraExpensePerUnit: p.has_extra_expense ? Number(p.extra_expense_per_unit || 0) : 0,
       consumed,
-      remaining:           Math.max(0, procured - consumed),
+      remaining:           Math.max(0, roundQty(procured - consumed)),
     }
   })
 
@@ -233,7 +233,7 @@ export async function getProcurementLots({ itemId, itemName, itemTypeName, organ
       const adj = netAdjMap[lot.itemName] || 0
       if (adj <= 0) continue
       const reduce = Math.min(lot.remaining, adj)
-      lot.remaining -= reduce
+      lot.remaining = roundQty(lot.remaining - reduce)
       netAdjMap[lot.itemName] -= reduce
     }
   }
